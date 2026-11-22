@@ -2686,6 +2686,7 @@ dependencies = [
  "kw-utils",
  "libc",
  "serde_json",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -2697,6 +2698,7 @@ name = "kw-types"
 version = "1.0.23"
 dependencies = [
  "bollard",
+ "chrono",
  "kw-utils",
  "nvml-wrapper",
  "procfs",
