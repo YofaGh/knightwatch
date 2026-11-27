@@ -18,11 +18,12 @@ pub struct CliArgs {
     #[arg(long, short, default_value_t = 8083)]
     pub port: u16,
 
-    /// Enable authentication
+    /// Require a login for reads too (snapshots, history, events, Telegram menus).
+    /// Commands and shutdown always need a login, with or without this flag.
     #[arg(long, default_value_t = false)]
     pub enable_auth: bool,
 
-    /// Enable shutdown command
+    /// Enable the shutdown command (it always needs a login)
     #[arg(long, default_value_t = false)]
     pub enable_shutdown: bool,
 
@@ -174,6 +175,50 @@ impl CliArgs {
         return self.allow_systemd_commands;
         #[cfg(not(target_os = "linux"))]
         return false;
+    }
+
+    // Commands only take effect while their tracker runs. Process commands are
+    // left out: `--allow-process-commands` starts the process tracker itself.
+
+    pub const fn screen_commands_active(&self) -> bool {
+        !self.is_blind() && self.is_screen_commands_allowed()
+    }
+
+    pub const fn system_resources_commands_active(&self) -> bool {
+        self.system_resources && self.allow_system_resources_commands
+    }
+
+    pub const fn systemd_commands_active(&self) -> bool {
+        self.is_systemd_enabled() && self.is_systemd_commands_allowed()
+    }
+
+    pub const fn docker_commands_active(&self) -> bool {
+        self.docker && self.allow_docker_commands
+    }
+
+    /// A warning for each command flag that does nothing because its tracker is off.
+    pub fn idle_command_flags(&self) -> Vec<&'static str> {
+        [
+            (
+                self.is_screen_commands_allowed() && !self.screen_commands_active(),
+                "--allow-screen-commands has no effect with --blind",
+            ),
+            (
+                self.allow_system_resources_commands && !self.system_resources_commands_active(),
+                "--allow-system-resources-commands has no effect without --system-resources",
+            ),
+            (
+                self.is_systemd_commands_allowed() && !self.systemd_commands_active(),
+                "--allow-systemd-commands has no effect without --systemd",
+            ),
+            (
+                self.allow_docker_commands && !self.docker_commands_active(),
+                "--allow-docker-commands has no effect without --docker",
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(idle, warning)| idle.then_some(warning))
+        .collect()
     }
 }
 

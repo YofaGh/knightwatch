@@ -73,11 +73,18 @@ fn create_sse_router(auth_layer: bool) -> Router {
     sse
 }
 
-fn create_api_router(
-    cancel_token: CancellationToken,
-    enable_shutdown: bool,
-    auth_layer: bool,
-) -> Router {
+/// Shutdown follows the command rule: a login is needed even without `--enable-auth`.
+fn create_shutdown_router(cancel_token: CancellationToken) -> Router {
+    Router::new()
+        // on the POST handler only, so a wrong method is still 405 and not 401
+        .route(
+            "/shutdown",
+            post(shutdown).route_layer(middleware::from_fn(auth_middleware)),
+        )
+        .with_state(cancel_token)
+}
+
+fn create_api_router(cancel_token: CancellationToken, auth_layer: bool) -> Router {
     let mut api = Router::new()
         // ────────────────────────────────────────────────────
         .route("/history", get(history))
@@ -120,9 +127,6 @@ fn create_api_router(
         .route("/container/{id_or_name}", get(get_docker_container)) // container by name or id
         .route("/top-containers", get(top_docker_containers)) // top containers
         .route("/docker/poll/status", get(docker_tracker_poll_status)); // docker tracker poll status
-    if enable_shutdown {
-        api = api.route("/shutdown", post(shutdown));
-    }
     if auth_layer {
         api = api.layer(middleware::from_fn(auth_middleware));
     }
@@ -195,11 +199,7 @@ pub fn create_routers(
     config: &crate::config::AppConfig,
     cancel_token: CancellationToken,
 ) -> Router {
-    let api_router = create_api_router(
-        cancel_token,
-        config.args.enable_shutdown,
-        config.args.enable_auth,
-    );
+    let api_router = create_api_router(cancel_token.clone(), config.args.enable_auth);
     let sse_router = create_sse_router(config.args.enable_auth);
     let mut app = Router::new()
         .nest("/api", api_router)
@@ -210,16 +210,19 @@ pub fn create_routers(
     if config.args.allow_process_commands {
         app = app.nest("/api", create_process_commands_router());
     }
-    if config.args.is_screen_commands_allowed() {
+    if config.args.enable_shutdown {
+        app = app.nest("/api", create_shutdown_router(cancel_token));
+    }
+    if config.args.screen_commands_active() {
         app = app.nest("/api", create_screen_commands_router());
     }
-    if config.args.allow_system_resources_commands {
+    if config.args.system_resources_commands_active() {
         app = app.nest("/api", create_sr_commands_router());
     }
-    if config.args.is_systemd_commands_allowed() {
+    if config.args.systemd_commands_active() {
         app = app.nest("/api", create_systemd_commands_router());
     }
-    if config.args.allow_docker_commands {
+    if config.args.docker_commands_active() {
         app = app.nest("/api", create_docker_commands_router());
     }
     let app = app

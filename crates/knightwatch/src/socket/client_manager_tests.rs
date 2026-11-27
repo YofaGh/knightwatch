@@ -10,7 +10,10 @@
 use kw_types::socket::{SocketAction, SocketCommand, SocketMessage, SocketQuery};
 use serde_json::{Value, json};
 
-use super::{client_manager::access_check, message::RequestKind};
+use super::{
+    client_manager::{access_check, shutdown_reply},
+    message::RequestKind,
+};
 
 /// The `access_check` reply as JSON: `null` when allowed.
 fn check(kind: &RequestKind, enable_auth: bool, authed: bool, has_user: bool) -> Value {
@@ -46,4 +49,29 @@ fn command_always_needs_login_and_user() {
 fn actions_are_never_blocked() {
     let kind = RequestKind::Action(SocketAction::Logout);
     assert_eq!(check(&kind, true, false, false), json!(null));
+}
+
+// ───────────────────────── Shutdown (finding 18) ─────────────────────────
+
+fn json_of(m: &SocketMessage) -> Value {
+    serde_json::to_value(m).unwrap()
+}
+
+#[test]
+fn shutdown_when_disabled_says_so_logged_in_or_not() {
+    for authed in [false, true] {
+        assert_eq!(
+            json_of(&shutdown_reply(false, authed)),
+            json_of(&SocketMessage::ShutdownNotEnabled)
+        );
+    }
+}
+
+#[test]
+fn shutdown_needs_a_login_whatever_the_auth_flag() {
+    assert_eq!(json_of(&shutdown_reply(true, false)), unauthorized());
+    assert_eq!(
+        json_of(&shutdown_reply(true, true)),
+        json_of(&SocketMessage::ShuttingDown)
+    );
 }

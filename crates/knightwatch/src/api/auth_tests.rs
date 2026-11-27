@@ -356,9 +356,8 @@ fn tracker_flags_alone_do_not_enable_auth() {
 
 #[test]
 fn system_resources_commands_need_the_tracker_to_enable_auth() {
-    // Pinned quirk: `create_routers` still mounts the command routes (behind the middleware)
-    // with only `--allow-system-resources-commands`, but `/api/auth` is not mounted, so nobody
-    // can log in and the routes always answer 401. Safe, but confusing. Should this flip?
+    // Finding 31: without the tracker the command routes are not mounted either, so no login
+    // is needed.
     assert!(!auth_on(&["--allow-system-resources-commands"]));
     assert!(auth_on(&[
         "--system-resources",
@@ -368,7 +367,7 @@ fn system_resources_commands_need_the_tracker_to_enable_auth() {
 
 #[test]
 fn docker_commands_need_the_tracker_to_enable_auth() {
-    // Same quirk as above for docker.
+    // Same as above for docker.
     assert!(!auth_on(&["--allow-docker-commands"]));
     assert!(auth_on(&["--docker", "--allow-docker-commands"]));
 }
@@ -384,9 +383,14 @@ fn any_single_condition_is_enough() {
 }
 
 #[test]
+fn shutdown_enables_auth_because_it_always_needs_a_login() {
+    // Finding 18
+    assert!(auth_on(&["--enable-shutdown"]));
+}
+
+#[test]
 fn unrelated_flags_do_not_enable_auth() {
     assert!(!auth_on(&[
-        "--enable-shutdown",
         "--no-dashboard",
         "--telegram",
         "--tcp-socket",

@@ -30,10 +30,12 @@ pub fn screenshot_to_image(screenshot: crate::screen_capture::Screenshot) -> Scr
 }
 
 pub const fn should_enable_auth(config: &crate::config::AppConfig) -> bool {
+    // anything behind auth_middleware needs a way to log in
     config.args.enable_auth
+        || config.args.enable_shutdown
         || config.args.allow_process_commands
-        || (!config.args.is_blind() && config.args.is_screen_commands_allowed())
-        || (config.args.system_resources && config.args.allow_system_resources_commands)
-        || (config.args.is_systemd_enabled() && config.args.is_systemd_commands_allowed())
-        || (config.args.docker && config.args.allow_docker_commands)
+        || config.args.screen_commands_active()
+        || config.args.system_resources_commands_active()
+        || config.args.systemd_commands_active()
+        || config.args.docker_commands_active()
 }

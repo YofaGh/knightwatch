@@ -282,14 +282,7 @@ impl ClientManager {
                 }
             }
             SocketAction::Shutdown => {
-                let config = &get_config().args;
-                if !config.enable_shutdown {
-                    SocketMessage::ShutdownNotEnabled
-                } else if config.enable_auth && !client.is_authenticated() {
-                    SocketMessage::Unauthorized
-                } else {
-                    SocketMessage::ShuttingDown
-                }
+                shutdown_reply(get_config().args.enable_shutdown, client.is_authenticated())
             }
             SocketAction::SetEventPreferences {
                 events_enabled,
@@ -426,6 +419,17 @@ impl ClientManager {
 }
 
 /// `Some(Unauthorized)` when the client may not run this request. Actions do their own checks.
+/// Shutdown follows the command rule: a login is needed even without `--enable-auth`.
+pub const fn shutdown_reply(enable_shutdown: bool, is_authenticated: bool) -> SocketMessage {
+    if !enable_shutdown {
+        SocketMessage::ShutdownNotEnabled
+    } else if !is_authenticated {
+        SocketMessage::Unauthorized
+    } else {
+        SocketMessage::ShuttingDown
+    }
+}
+
 pub fn access_check(
     kind: &RequestKind,
     enable_auth: bool,

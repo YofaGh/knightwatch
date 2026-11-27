@@ -65,11 +65,20 @@ pub async fn handle_help(bot: Bot, msg: Message) -> Result<()> {
     Ok(())
 }
 
-pub async fn handle_stop(bot: Bot, msg: Message, cancel_token: CancellationToken) -> Result<()> {
+pub async fn handle_stop(
+    bot: Bot,
+    msg: Message,
+    cancel_token: CancellationToken,
+    state: State,
+) -> Result<()> {
     if !get_config().args.enable_shutdown {
         bot.send_message(msg.chat.id, "🛑 Stopping Knight Watch is disabled.")
             .await?;
         return Ok(());
+    }
+    // a command, so it needs a linked chat even without `--enable-auth`
+    if !state.is_authorized_to_commmand(msg.chat.id) {
+        return auth::send_auth_first_message(bot, msg.chat.id).await;
     }
     bot.send_message(msg.chat.id, "🛑 Stopping Knight Watch…")
         .await?;
@@ -128,7 +137,7 @@ pub async fn handle_plain_message(
                 .reply_markup(ReplyMarkup::Keyboard(main_keyboard()))
                 .await?;
         }
-        "🔴 Stop" => handle_stop(bot, msg, cancel_token).await?,
+        "🔴 Stop" => handle_stop(bot, msg, cancel_token, state).await?,
         text => {
             bot.send_message(
                 msg.chat.id,

@@ -992,3 +992,51 @@ fn conflicting_config_options_are_rejected() {
         clap::error::ErrorKind::ArgumentConflict
     );
 }
+
+// ---------------------------------------------------------------------------
+// Command flags without their tracker (finding 31)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_command_flag_without_its_tracker_is_reported() {
+    assert_eq!(
+        parse(&["--allow-docker-commands"]).idle_command_flags(),
+        ["--allow-docker-commands has no effect without --docker"]
+    );
+    assert_eq!(
+        parse(&["--allow-system-resources-commands"]).idle_command_flags(),
+        ["--allow-system-resources-commands has no effect without --system-resources"]
+    );
+}
+
+#[test]
+fn a_command_flag_with_its_tracker_is_not_reported() {
+    let args = parse(&[
+        "--docker",
+        "--allow-docker-commands",
+        "--system-resources",
+        "--allow-system-resources-commands",
+    ]);
+    assert_eq!(args.idle_command_flags(), Vec::<&str>::new());
+}
+
+#[test]
+fn process_commands_start_their_own_tracker_so_are_never_reported() {
+    assert_eq!(
+        parse(&["--allow-process-commands"]).idle_command_flags(),
+        Vec::<&str>::new()
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn systemd_commands_without_systemd_are_reported() {
+    assert_eq!(
+        parse(&["--allow-systemd-commands"]).idle_command_flags(),
+        ["--allow-systemd-commands has no effect without --systemd"]
+    );
+    assert_eq!(
+        parse(&["--systemd", "--allow-systemd-commands"]).idle_command_flags(),
+        Vec::<&str>::new()
+    );
+}

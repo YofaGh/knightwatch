@@ -236,12 +236,13 @@ async fn shutdown_is_not_mounted_by_default() {
 }
 
 #[tokio::test]
-async fn shutdown_without_auth_cancels_the_token_for_anyone() {
-    // Pinned: `--enable-shutdown` alone lets any client that can reach the server stop it.
+async fn shutdown_needs_a_login_even_without_the_auth_flag() {
+    // Finding 18: shutdown follows the command rule, not `--enable-auth`.
     let (addr, token) = serve_flags(&["--enable-shutdown"]).await;
-    let reply = send(addr, "POST", "/api/shutdown").await;
-    assert_eq!(reply.status, 200);
-    assert!(token.is_cancelled());
+    assert_eq!(status(addr, "POST", "/api/shutdown").await, 401);
+    assert!(!token.is_cancelled());
+    // so login is mounted, and a user can get a token
+    assert_eq!(status(addr, "GET", "/api/auth/login").await, 405);
 }
 
 #[tokio::test]
@@ -284,15 +285,14 @@ async fn command_routes_always_need_auth_even_without_the_auth_flag() {
 }
 
 #[tokio::test]
-async fn command_flags_without_the_tracker_mount_routes_but_no_login() {
-    // Finding 31: the routes exist behind the middleware but nobody can log in, so they always
-    // answer 401. Fails closed.
+async fn command_flags_without_the_tracker_mount_nothing() {
+    // Finding 31: like any disabled feature, the routes are 404, and there is no login.
     for (flag, path) in [
         ("--allow-system-resources-commands", RESOURCES_COMMAND),
         ("--allow-docker-commands", DOCKER_COMMAND),
     ] {
         let (addr, _) = serve_flags(&[flag]).await;
-        assert_eq!(status(addr, "POST", path).await, 401, "{flag}");
+        assert_eq!(status(addr, "POST", path).await, 404, "{flag}");
         assert_eq!(status(addr, "GET", "/api/auth/login").await, 404, "{flag}");
     }
 }
@@ -330,7 +330,12 @@ async fn screen_command_routes_follow_their_flag() {
 async fn systemd_command_routes_follow_their_flag() {
     let (off, _) = serve_flags(&[]).await;
     assert_eq!(status(off, "POST", "/api/systemd/poll/pause").await, 404);
-    let (on, _) = serve_flags(&["--allow-systemd-commands"]).await;
+    let (no_tracker, _) = serve_flags(&["--allow-systemd-commands"]).await;
+    assert_eq!(
+        status(no_tracker, "POST", "/api/systemd/poll/pause").await,
+        404
+    );
+    let (on, _) = serve_flags(&["--systemd", "--allow-systemd-commands"]).await;
     assert_eq!(status(on, "POST", "/api/systemd/poll/pause").await, 401);
 }
 

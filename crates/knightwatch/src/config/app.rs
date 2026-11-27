@@ -32,6 +32,9 @@ pub fn init_config() -> Result<&'static AppConfig> {
         args: CliArgs::parse(),
         persistent: PersistentConfig::load()?,
     };
+    for warning in config.args.idle_command_flags() {
+        warn!("{warning}");
+    }
     CONFIG
         .set(config)
         .map_err(|_| Error::Config("Config already initialized".to_string()))?;
