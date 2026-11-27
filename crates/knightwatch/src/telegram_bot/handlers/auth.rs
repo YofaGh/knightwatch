@@ -8,7 +8,11 @@ use super::super::{
     keyboards::{cancel_keyboard, main_keyboard},
     models::{AuthState, ChatState, State},
 };
-use crate::prelude::*;
+use crate::{config::FailedLogins, prelude::*};
+
+/// Wrong link tokens per chat, so one chat cannot run through the token space.
+static FAILED_LINKS: std::sync::LazyLock<FailedLogins<i64>> =
+    std::sync::LazyLock::new(FailedLogins::default);
 
 pub async fn handle_auth_prompt(bot: Bot, msg: Message, state: State) -> Result<()> {
     state.set_chat_state(msg.chat.id, ChatState::AwaitingAuthToken);
@@ -43,6 +47,16 @@ pub async fn handle_auth_token(
         return Ok(());
     }
     state.set_chat_state_idle(msg.chat.id);
+    if FAILED_LINKS.is_locked(&msg.chat.id.0) {
+        bot.send_message(
+            msg.chat.id,
+            "⛔ Too many wrong tokens\\. Please try again later\\.",
+        )
+        .parse_mode(ParseMode::MarkdownV2)
+        .reply_markup(ReplyMarkup::Keyboard(main_keyboard()))
+        .await?;
+        return Ok(());
+    }
     let linked = match crate::config::set_user_chat_id(&token_input, msg.chat.id.0) {
         Ok(linked) => linked,
         Err(e) => {
@@ -57,6 +71,7 @@ pub async fn handle_auth_token(
         }
     };
     if linked {
+        FAILED_LINKS.clear(&msg.chat.id.0);
         state.set_chat_auth(msg.chat.id, AuthState::Authenticated);
         send_chat_state(&chat_state_tx, (msg.chat.id, AuthState::Authenticated)).await;
         bot.send_message(msg.chat.id, "✅ You are now *authenticated*\\!")
@@ -64,6 +79,7 @@ pub async fn handle_auth_token(
             .reply_markup(ReplyMarkup::Keyboard(main_keyboard()))
             .await?;
     } else {
+        FAILED_LINKS.record_failure(msg.chat.id.0);
         bot.send_message(msg.chat.id, "❌ Authentication failed\\. Invalid token\\.")
             .parse_mode(ParseMode::MarkdownV2)
             .reply_markup(ReplyMarkup::Keyboard(main_keyboard()))

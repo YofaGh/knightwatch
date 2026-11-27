@@ -168,3 +168,18 @@ async fn a_login_with_no_known_ip_is_never_locked() {
         &attempt(&users, &limits, "alice", "right", None).await
     ));
 }
+
+// ───────────────────────── Telegram link attempts ─────────────────────────
+
+#[tokio::test]
+async fn the_limiter_also_locks_a_chat_after_too_many_wrong_tokens() {
+    let limits = FailedLogins::<i64>::default();
+    for _ in 0..MAX_FAILED_LOGINS {
+        assert!(!limits.is_locked(&7));
+        limits.record_failure(7);
+    }
+    assert!(limits.is_locked(&7));
+    assert!(!limits.is_locked(&8));
+    limits.clear(&7);
+    assert!(!limits.is_locked(&7));
+}

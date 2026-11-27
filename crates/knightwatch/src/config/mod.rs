@@ -15,10 +15,9 @@ mod login_tests;
 pub use {args::CliArgs, persistent::PersistentConfig};
 
 pub use app::{AppConfig, get_config, handle_command, init_config};
-pub use login::{LoginOutcome, login};
+pub use login::{FailedLogins, LoginOutcome, login};
 pub use paths::log_dir;
 pub use users::{DisplayUser, get_users, load_users, set_user_chat_id};
 
 #[cfg(test)]
 pub use users::User;
-

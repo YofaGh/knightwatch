@@ -3,6 +3,7 @@
 
 use std::{
     collections::HashMap,
+    hash::Hash,
     net::IpAddr,
     sync::{LazyLock, Mutex},
     time::Duration,
@@ -25,22 +26,30 @@ pub enum LoginOutcome {
     TooManyAttempts,
 }
 
-/// Failed logins per IP: the count and the time of the latest failure.
-#[derive(Default)]
-pub struct FailedLogins {
-    inner: Mutex<HashMap<IpAddr, (u32, Instant)>>,
+/// Failed attempts per key (an IP for logins, a chat id for Telegram links):
+/// the count and the time of the latest failure.
+pub struct FailedLogins<K = IpAddr> {
+    inner: Mutex<HashMap<K, (u32, Instant)>>,
 }
 
-impl FailedLogins {
-    fn is_locked(&self, ip: IpAddr) -> bool {
+impl<K> Default for FailedLogins<K> {
+    fn default() -> Self {
+        Self {
+            inner: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+impl<K: Eq + Hash> FailedLogins<K> {
+    pub fn is_locked(&self, ip: &K) -> bool {
         let Ok(map) = self.inner.lock() else {
             return false;
         };
-        map.get(&ip)
+        map.get(ip)
             .is_some_and(|&(n, last)| n >= MAX_FAILED_LOGINS && last.elapsed() < LOCKOUT_WINDOW)
     }
 
-    fn record_failure(&self, ip: IpAddr) {
+    pub fn record_failure(&self, ip: K) {
         let Ok(mut map) = self.inner.lock() else {
             return;
         };
@@ -52,9 +61,9 @@ impl FailedLogins {
         entry.1 = Instant::now();
     }
 
-    fn clear(&self, ip: IpAddr) {
+    pub fn clear(&self, ip: &K) {
         if let Ok(mut map) = self.inner.lock() {
-            map.remove(&ip);
+            map.remove(ip);
         }
     }
 }
@@ -73,7 +82,7 @@ pub async fn check_login(
     password: String,
     ip: Option<IpAddr>,
 ) -> LoginOutcome {
-    if ip.is_some_and(|ip| limits.is_locked(ip)) {
+    if ip.is_some_and(|ip| limits.is_locked(&ip)) {
         return LoginOutcome::TooManyAttempts;
     }
     let user = users.find(username).cloned();
@@ -87,7 +96,7 @@ pub async fn check_login(
 
     if let Some(user) = user.filter(|_| verified) {
         if let Some(ip) = ip {
-            limits.clear(ip);
+            limits.clear(&ip);
         }
         return LoginOutcome::Success(user);
     }

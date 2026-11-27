@@ -69,8 +69,31 @@ impl Users {
         self.users.iter().find(|u| u.username == username)
     }
 
-    pub fn find_by_telegram_token_mut(&mut self, token: &str) -> Option<&mut User> {
-        self.users.iter_mut().find(|u| u.telegram_token == token)
+    /// Links `chat_id` to the user holding `token` and uses the token up, so
+    /// it cannot link another chat later. Returns whether a user matched.
+    pub fn link_telegram_chat(&mut self, token: &str, chat_id: i64) -> bool {
+        if token.is_empty() {
+            return false;
+        }
+        let Some(user) = self.users.iter_mut().find(|u| u.telegram_token == token) else {
+            return false;
+        };
+        user.telegram_chat_id = Some(chat_id);
+        user.telegram_token.clear();
+        true
+    }
+
+    /// The link token of `username`, making a new one if the last was used up.
+    pub fn issue_telegram_token(&mut self, username: &str) -> Result<String> {
+        let user = self
+            .users
+            .iter_mut()
+            .find(|u| u.username == username)
+            .ok_or_else(|| Error::Config(format!("User '{username}' not found")))?;
+        if user.telegram_token.is_empty() {
+            user.telegram_token = generate_telegram_token();
+        }
+        Ok(user.telegram_token.clone())
     }
 
     pub fn find_by_telegram_chat_id(&self, chat_id: i64) -> Option<&User> {
@@ -133,11 +156,9 @@ pub fn load_users() -> Result<()> {
 
 pub fn set_user_chat_id(token: &str, chat_id: i64) -> Result<bool> {
     let mut users = Users::load()?;
-    if let Some(user) = users.find_by_telegram_token_mut(token) {
-        user.telegram_chat_id = Some(chat_id);
-        users.save()?;
-        Ok(true)
-    } else {
-        Ok(false)
+    if !users.link_telegram_chat(token, chat_id) {
+        return Ok(false);
     }
+    users.save()?;
+    Ok(true)
 }

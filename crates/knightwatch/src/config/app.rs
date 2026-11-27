@@ -165,17 +165,17 @@ fn handle_users_action(action: &UsersAction) -> Result<()> {
             println!("all users cleared.");
         }
         UsersAction::Token { username } => {
-            let users = Users::load()?;
-            match users.find(username) {
-                Some(user) => {
-                    println!("telegram token for '{username}': {}", user.telegram_token);
-                    if user.telegram_chat_id.is_some() {
-                        println!("(telegram already linked)");
-                    } else {
-                        println!("(telegram not yet linked)");
-                    }
-                }
-                None => return Err(Error::Config(format!("User '{username}' not found"))),
+            let mut users = Users::load()?;
+            let token = users.issue_telegram_token(username)?;
+            users.save()?;
+            println!("telegram token for '{username}': {token} (works once)");
+            if users
+                .find(username)
+                .is_some_and(|u| u.telegram_chat_id.is_some())
+            {
+                println!("(telegram already linked; this token links a new chat instead)");
+            } else {
+                println!("(telegram not yet linked)");
             }
         }
     }

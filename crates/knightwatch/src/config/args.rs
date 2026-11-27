@@ -215,7 +215,7 @@ pub enum UsersAction {
     List,
     /// Remove all users
     Clear,
-    /// Show the Telegram authentication token for a user
+    /// Show the one-time Telegram link token for a user (a new one once used)
     Token { username: String },
 }
 

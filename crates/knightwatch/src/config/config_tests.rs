@@ -83,14 +83,55 @@ fn find_is_case_sensitive() {
 }
 
 #[test]
-fn find_by_telegram_token_mut_finds_and_allows_changes() {
+fn linking_a_token_sets_that_users_chat_only() {
     let mut list = users(vec![user("alice"), user("bob")]);
-    list.find_by_telegram_token_mut("token-bob")
-        .unwrap()
-        .telegram_chat_id = Some(42);
+    assert!(list.link_telegram_chat("token-bob", 42));
     assert_eq!(list.find("bob").unwrap().telegram_chat_id, Some(42));
     assert_eq!(list.find("alice").unwrap().telegram_chat_id, None);
-    assert!(list.find_by_telegram_token_mut("nope").is_none());
+    assert!(!list.link_telegram_chat("nope", 42));
+}
+
+// the token is one-time
+#[test]
+fn a_link_token_works_only_once() {
+    let mut list = users(vec![user("bob")]);
+    assert!(list.link_telegram_chat("token-bob", 42));
+    assert_eq!(list.find("bob").unwrap().telegram_token, "");
+    assert!(!list.link_telegram_chat("token-bob", 666));
+    assert_eq!(list.find("bob").unwrap().telegram_chat_id, Some(42));
+}
+
+#[test]
+fn a_used_up_empty_token_never_links() {
+    let mut list = users(vec![user("bob")]);
+    list.users[0].telegram_token = String::new();
+    assert!(!list.link_telegram_chat("", 42));
+    assert_eq!(list.find("bob").unwrap().telegram_chat_id, None);
+}
+
+#[test]
+fn issuing_a_token_keeps_an_unused_one() {
+    let mut list = users(vec![user("bob")]);
+    assert_eq!(list.issue_telegram_token("bob").unwrap(), "token-bob");
+}
+
+#[test]
+fn issuing_a_token_after_use_makes_a_new_one_that_links() {
+    let mut list = users(vec![user("bob")]);
+    assert!(list.link_telegram_chat("token-bob", 42));
+    let fresh = list.issue_telegram_token("bob").unwrap();
+    assert_ne!(fresh, "token-bob");
+    assert!(list.link_telegram_chat(&fresh, 43));
+    assert_eq!(list.find("bob").unwrap().telegram_chat_id, Some(43));
+}
+
+#[test]
+fn issuing_a_token_for_an_unknown_user_is_a_config_error() {
+    let mut list = users(vec![user("bob")]);
+    assert_eq!(
+        config_err(list.issue_telegram_token("alice")),
+        "User 'alice' not found"
+    );
 }
 
 #[test]
