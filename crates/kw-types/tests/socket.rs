@@ -1023,6 +1023,23 @@ mod message {
         }
         assert!(from_value::<AuthFailedReason>(json!("Other")).is_err());
     }
+
+    // drift D1: clients show this text, so the lockout must say to wait
+    #[test]
+    fn auth_failed_reasons_read_as_sentences() {
+        assert_eq!(
+            AuthFailedReason::WrongCredentials.to_string(),
+            "Wrong username or password"
+        );
+        assert_eq!(
+            AuthFailedReason::InternalServerError.to_string(),
+            "The server could not check the sign-in"
+        );
+        assert_eq!(
+            AuthFailedReason::TooManyAttempts.to_string(),
+            "Too many failed sign-ins, try again in 15 minutes"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------

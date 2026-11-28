@@ -411,3 +411,14 @@ pub enum AuthFailedReason {
     /// Too many failed logins from this address; wait and try again.
     TooManyAttempts,
 }
+
+/// What clients show the user; the server's `LOCKOUT_WINDOW` is the 15 minutes.
+impl std::fmt::Display for AuthFailedReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::WrongCredentials => "Wrong username or password",
+            Self::InternalServerError => "The server could not check the sign-in",
+            Self::TooManyAttempts => "Too many failed sign-ins, try again in 15 minutes",
+        })
+    }
+}
