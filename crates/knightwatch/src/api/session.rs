@@ -98,9 +98,9 @@ impl Sessions {
         self.inner.remove(token).is_some()
     }
 
-    #[allow(unused)]
-    pub fn remove_by_user(&mut self, username: &str) {
-        self.inner.retain(|_, s| s.username != username);
+    /// Drops the sessions of users no longer in users.json.
+    pub fn remove_unknown_users(&mut self, users: &crate::config::Users) {
+        self.inner.retain(|_, s| users.find(&s.username).is_some());
     }
 
     fn retain_valid(&mut self, idle: Duration, ttl: Duration) {
@@ -115,11 +115,18 @@ pub fn spawn_session_reaper(
 ) {
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(300));
+        let mut users = crate::config::subscribe_users();
         loop {
             tokio::select! {
                 _ = tick.tick() => {
                     if let Ok(mut sessions) = get_sessions().write() {
                         sessions.retain_valid(idle, ttl);
+                    }
+                }
+                Ok(()) = users.changed() => {
+                    let snapshot = users.borrow_and_update().clone();
+                    if let (Some(users), Ok(mut sessions)) = (snapshot, get_sessions().write()) {
+                        sessions.remove_unknown_users(&users);
                     }
                 }
                 () = cancel.cancelled() => break,

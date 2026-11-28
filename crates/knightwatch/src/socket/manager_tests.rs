@@ -341,6 +341,41 @@ async fn a_login_result_for_a_client_that_left_is_dropped() {
     assert!(rig.manager.clients.is_empty());
 }
 
+fn users_named(names: &[&str]) -> crate::config::Users {
+    crate::config::Users {
+        users: names
+            .iter()
+            .map(|n| crate::config::User {
+                username: (*n).into(),
+                ..alice()
+            })
+            .collect(),
+    }
+}
+
+// finding 23: removing a user from users.json logs their socket clients out
+#[tokio::test]
+async fn a_user_removed_from_the_file_is_logged_out_on_the_socket() {
+    let mut rig = Rig::new();
+    let (gone, _p1) = rig.connect().await;
+    let (kept, _p2) = rig.connect().await;
+    let (anon, _p3) = rig.connect().await;
+    finish_login(&mut rig, gone, LoginOutcome::Success(alice())).await;
+    let bob = crate::config::User {
+        username: "bob".into(),
+        ..alice()
+    };
+    finish_login(&mut rig, kept, LoginOutcome::Success(bob)).await;
+
+    rig.manager.log_out_removed_users(&users_named(&["bob"]));
+
+    assert!(!rig.client(gone).is_authenticated());
+    assert!(rig.client(gone).get_display_user().is_none());
+    assert!(rig.client(kept).is_authenticated());
+    assert_eq!(rig.client(kept).get_display_user().unwrap().username, "bob");
+    assert!(!rig.client(anon).is_authenticated());
+}
+
 #[tokio::test]
 async fn login_with_no_users_loaded_is_wrong_credentials() {
     // Nothing in the test process calls `load_users()`.

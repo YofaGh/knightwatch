@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
+use std::sync::{Arc, LazyLock};
+use tokio::sync::watch;
 
 use super::store::JsonStore;
 use crate::prelude::*;
@@ -140,18 +141,57 @@ pub fn hash_password(password: &str) -> Result<String> {
         .map_err(|e| Error::Config(format!("Failed to hash password: {e}")))
 }
 
-static USERS: OnceLock<Users> = OnceLock::new();
+pub type UsersSnapshot = Option<Arc<Users>>;
 
-pub fn get_users() -> Option<&'static Users> {
-    USERS.get()
+/// The latest copy of users.json; replaced whole when the file changes.
+static USERS: LazyLock<watch::Sender<UsersSnapshot>> = LazyLock::new(|| watch::Sender::new(None));
+
+pub fn get_users() -> UsersSnapshot {
+    USERS.borrow().clone()
+}
+
+/// Wakes on every new copy, so holders of logins can drop removed users.
+pub fn subscribe_users() -> watch::Receiver<UsersSnapshot> {
+    USERS.subscribe()
 }
 
 pub fn load_users() -> Result<()> {
-    let users = Users::load()?;
-    USERS
-        .set(users)
-        .map_err(|_| Error::Config("Users already initialized".to_string()))?;
+    USERS.send_replace(Some(Arc::new(Users::load()?)));
     Ok(())
+}
+
+fn users_file_stamp() -> Option<(std::time::SystemTime, u64)> {
+    let meta = std::fs::metadata(Users::path()?).ok()?;
+    Some((meta.modified().ok()?, meta.len()))
+}
+
+/// Reloads users.json when it changes, so CLI edits apply without a restart.
+// shortcut: polls the modified time and size every 2 s, use a file watcher if that ever lags
+pub fn spawn_users_watcher(cancel: tokio_util::sync::CancellationToken) {
+    tokio::spawn(async move {
+        let mut last = users_file_stamp();
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
+        loop {
+            tokio::select! {
+                _ = tick.tick() => {
+                    let stamp = users_file_stamp();
+                    if stamp == last {
+                        continue;
+                    }
+                    last = stamp;
+                    match Users::load() {
+                        Ok(users) => {
+                            info!("users.json changed, reloaded {} users", users.users.len());
+                            USERS.send_replace(Some(Arc::new(users)));
+                        }
+                        // a half-written or broken file: keep serving the last good copy
+                        Err(e) => warn!("users.json changed but could not be read, keeping the old users: {e}"),
+                    }
+                }
+                () = cancel.cancelled() => break,
+            }
+        }
+    });
 }
 
 pub fn set_user_chat_id(token: &str, chat_id: i64) -> Result<bool> {
@@ -160,5 +200,6 @@ pub fn set_user_chat_id(token: &str, chat_id: i64) -> Result<bool> {
         return Ok(false);
     }
     users.save()?;
+    USERS.send_replace(Some(Arc::new(users)));
     Ok(true)
 }

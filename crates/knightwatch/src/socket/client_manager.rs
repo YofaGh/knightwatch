@@ -104,14 +104,34 @@ impl ClientManager {
         }
     }
 
+    /// Logs out clients whose user is no longer in users.json.
+    pub fn log_out_removed_users(&mut self, users: &crate::config::Users) {
+        for client in self.clients.values_mut() {
+            let removed = client
+                .get_display_user()
+                .is_some_and(|u| users.find(&u.username).is_none());
+            if removed {
+                client.clear_display_user();
+                client.set_authentication(false);
+            }
+        }
+    }
+
     pub async fn start(mut self) -> Result<()> {
         let ChannelReceivers {
             mut request,
             mut event,
             mut subsystem_event,
         } = self.take_receivers()?;
+        let mut users = crate::config::subscribe_users();
         loop {
             tokio::select! {
+                Ok(()) = users.changed() => {
+                    let snapshot = users.borrow_and_update().clone();
+                    if let Some(users) = snapshot {
+                        self.log_out_removed_users(&users);
+                    }
+                }
                 Some(req) = request.recv() => {
                     self.handle_request(req).await;
                 }

@@ -109,7 +109,7 @@ pub async fn check_login(
 /// Checks against the loaded users; `None` when no users are configured.
 pub async fn login(username: &str, password: String, ip: Option<IpAddr>) -> Option<LoginOutcome> {
     let users = get_users().filter(|u| !u.users.is_empty())?;
-    let outcome = check_login(users, &FAILED_LOGINS, username, password, ip).await;
+    let outcome = check_login(&users, &FAILED_LOGINS, username, password, ip).await;
     if matches!(outcome, LoginOutcome::TooManyAttempts) {
         warn!("Refused a login from {ip:?}: too many failed attempts");
     }

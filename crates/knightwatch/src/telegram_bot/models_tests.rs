@@ -927,3 +927,27 @@ fn the_noop_button_data_matches_no_decoder() {
     // `handle_callback_query` ignores it before trying the decoders
     assert_eq!(accepting_decoders("noop"), [false; 4]);
 }
+
+// finding 23: a chat whose link is gone from users.json is logged out
+#[test]
+fn chats_no_longer_linked_in_the_users_file_are_logged_out() {
+    let s = state(true);
+    for id in [1, 2] {
+        s.set_chat_auth(ChatId(id), AuthState::Authenticated);
+    }
+    s.set_chat_state(ChatId(3), ChatState::Idle);
+    let users = crate::config::Users {
+        users: vec![crate::config::User {
+            username: "bob".into(),
+            password_hash: String::new(),
+            telegram_token: String::new(),
+            telegram_chat_id: Some(2),
+        }],
+    };
+
+    s.log_out_unlinked_chats(&users);
+
+    assert_eq!(s.get_chat_auth(ChatId(1)), AuthState::Unauthenticated);
+    assert_eq!(s.get_chat_auth(ChatId(2)), AuthState::Authenticated);
+    assert_eq!(s.get_chat_auth(ChatId(3)), AuthState::Unauthenticated);
+}

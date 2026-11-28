@@ -137,6 +137,17 @@ impl State {
         self.get_chat_auth(chat_id) == AuthState::Authenticated
     }
 
+    /// Logs out chats no longer linked to a user in users.json.
+    pub fn log_out_unlinked_chats(&self, users: &crate::config::Users) {
+        if let Ok(mut g) = self.chats.lock() {
+            for (chat_id, chat) in g.iter_mut() {
+                if users.find_by_telegram_chat_id(chat_id.0).is_none() {
+                    chat.auth_state = AuthState::Unauthenticated;
+                }
+            }
+        }
+    }
+
     pub fn get_user(chat_id: ChatId) -> Option<DisplayUser> {
         get_users()
             .and_then(|users| users.find_by_telegram_chat_id(chat_id.0).cloned())

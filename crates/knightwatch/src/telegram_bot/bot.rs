@@ -61,6 +61,22 @@ pub fn init_bot(cancel_token: tokio_util::sync::CancellationToken) -> Option<Tel
         }
         dispatcher.dispatch().await;
     });
+    let users_state = state.clone();
+    let users_cancel = cancel_token.clone();
+    tokio::spawn(async move {
+        let mut users = crate::config::subscribe_users();
+        loop {
+            tokio::select! {
+                Ok(()) = users.changed() => {
+                    let snapshot = users.borrow_and_update().clone();
+                    if let Some(users) = snapshot {
+                        users_state.log_out_unlinked_chats(&users);
+                    }
+                }
+                () = users_cancel.cancelled() => break,
+            }
+        }
+    });
     tokio::spawn(async move { event_notifier(bot, receiver, state, cancel_token).await });
     info!("Telegram Bot started");
     Some(TelegramBot { shutdown_token })

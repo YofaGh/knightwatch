@@ -279,31 +279,46 @@ fn a_removed_token_no_longer_validates() {
     assert!(s.get_valid("t1", IDLE, TTL).is_none());
 }
 
+fn only_users(names: &[&str]) -> crate::config::Users {
+    crate::config::Users {
+        users: names
+            .iter()
+            .map(|n| crate::config::User {
+                username: (*n).into(),
+                password_hash: String::new(),
+                telegram_token: String::new(),
+                telegram_chat_id: None,
+            })
+            .collect(),
+    }
+}
+
+// finding 23: a user removed from users.json loses their sessions
 #[test]
-fn remove_by_user_removes_all_of_that_users_sessions_only() {
+fn remove_unknown_users_drops_every_session_of_a_removed_user_only() {
     let mut s = sessions_with(vec![
         fresh("alice", "a1"),
         fresh("alice", "a2"),
         fresh("bob", "b1"),
     ]);
-    s.remove_by_user("alice");
+    s.remove_unknown_users(&only_users(&["bob"]));
     assert!(!is_present(&s, "a1"));
     assert!(!is_present(&s, "a2"));
     assert!(is_present(&s, "b1"));
 }
 
 #[test]
-fn remove_by_user_unknown_user_changes_nothing() {
-    let mut s = sessions_with(vec![fresh("alice", "a1")]);
-    s.remove_by_user("nobody");
-    assert_eq!(s.inner.len(), 1);
+fn remove_unknown_users_keeps_everyone_still_listed() {
+    let mut s = sessions_with(vec![fresh("alice", "a1"), fresh("bob", "b1")]);
+    s.remove_unknown_users(&only_users(&["alice", "bob", "carol"]));
+    assert_eq!(s.inner.len(), 2);
 }
 
 #[test]
-fn remove_by_user_is_case_sensitive() {
+fn remove_unknown_users_matches_names_exactly() {
     let mut s = sessions_with(vec![fresh("alice", "a1")]);
-    s.remove_by_user("ALICE");
-    assert!(is_present(&s, "a1"));
+    s.remove_unknown_users(&only_users(&["ALICE"]));
+    assert!(!is_present(&s, "a1"));
 }
 
 // ───────────────────────── Sessions: retain_valid ─────────────────────────
