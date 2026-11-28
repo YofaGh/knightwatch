@@ -14,6 +14,10 @@ pub use settings::*;
 pub use system_resources::*;
 pub use systemd::*;
 
+#[cfg(test)]
+#[path = "handlers_tests.rs"]
+mod tests;
+
 use std::sync::Arc;
 use teloxide::{
     prelude::*,
@@ -172,13 +176,31 @@ async fn dispatch_core_menu(bot: &Bot, msg: &Message, state: &State, text: &str)
             handle_top_processes_menu(bot.clone(), msg.clone(), state.clone()).await?;
         }
         "🔥 By CPU" => {
-            handle_top_processes_by(bot.clone(), msg.clone(), ProcessesSortKey::Cpu).await?;
+            handle_top_processes_by(
+                bot.clone(),
+                msg.clone(),
+                state.clone(),
+                ProcessesSortKey::Cpu,
+            )
+            .await?;
         }
         "🧠 By Memory" => {
-            handle_top_processes_by(bot.clone(), msg.clone(), ProcessesSortKey::Memory).await?;
+            handle_top_processes_by(
+                bot.clone(),
+                msg.clone(),
+                state.clone(),
+                ProcessesSortKey::Memory,
+            )
+            .await?;
         }
         "💾 By Disk" => {
-            handle_top_processes_by(bot.clone(), msg.clone(), ProcessesSortKey::Disk).await?;
+            handle_top_processes_by(
+                bot.clone(),
+                msg.clone(),
+                state.clone(),
+                ProcessesSortKey::Disk,
+            )
+            .await?;
         }
         "⚙️ Settings" => {
             handle_settings_menu(bot.clone(), msg.clone(), state.clone()).await?;
@@ -199,10 +221,10 @@ async fn dispatch_systemd_menu(
             handle_systemd_menu(bot.clone(), msg.clone(), state.clone()).await?;
         }
         "📋 Systemd Overview" => {
-            handle_systemd_overview(bot.clone(), msg.clone()).await?;
+            handle_systemd_overview(bot.clone(), msg.clone(), state.clone()).await?;
         }
         "🔴 Failed Units" => {
-            handle_systemd_failed(bot.clone(), msg.clone()).await?;
+            handle_systemd_failed(bot.clone(), msg.clone(), state.clone()).await?;
         }
         "🔍 Unit Status" => {
             handle_systemd_unit_prompt(bot.clone(), msg.clone(), state.clone()).await?;
@@ -297,123 +319,52 @@ async fn dispatch_polling_menu(
     Ok(true)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PollButton {
+    Pause,
+    Resume,
+}
+
+/// Reads a "⏸️ Pause <subsystem>" or "▶️ Resume <subsystem>" keyboard button.
+pub(super) fn pause_resume_button(text: &str) -> Option<(Subsystem, PollButton)> {
+    let (button, label) = if let Some(label) = text.strip_prefix("⏸️ Pause ") {
+        (PollButton::Pause, label)
+    } else {
+        (PollButton::Resume, text.strip_prefix("▶️ Resume ")?)
+    };
+    [
+        Subsystem::ProcessTracker,
+        Subsystem::ScreenCapture,
+        Subsystem::SystemResources,
+        Subsystem::Systemd,
+        Subsystem::DockerTracker,
+    ]
+    .into_iter()
+    .find(|s| s.label() == label)
+    .map(|s| (s, button))
+}
+
 async fn dispatch_polling_pause_resume(
     bot: &Bot,
     msg: &Message,
     state: &State,
     text: &str,
 ) -> Result<bool> {
-    let Some(user) = State::get_user(msg.chat.id) else {
-        bot.send_message(
-            msg.chat.id,
-            "❌ Could not find your user session\\. Please try /start again\\.".to_string(),
-        )
-        .parse_mode(ParseMode::MarkdownV2)
-        .await?;
+    let Some((subsystem, button)) = pause_resume_button(text) else {
         return Ok(false);
     };
-    match text {
-        "⏸️ Pause Process Tracker" => {
-            handle_pause_polling(
-                bot.clone(),
-                msg.clone(),
-                state.clone(),
-                Subsystem::ProcessTracker,
-                user,
-            )
-            .await?;
+    let Some(user) = State::get_user(msg.chat.id) else {
+        // unlinked chats get the sign-in prompt, not a missing-session error
+        send_auth_first_message(bot.clone(), msg.chat.id).await?;
+        return Ok(true);
+    };
+    match button {
+        PollButton::Pause => {
+            handle_pause_polling(bot.clone(), msg.clone(), state.clone(), subsystem, user).await?;
         }
-        "⏸️ Pause Screen Capture" => {
-            handle_pause_polling(
-                bot.clone(),
-                msg.clone(),
-                state.clone(),
-                Subsystem::ScreenCapture,
-                user,
-            )
-            .await?;
+        PollButton::Resume => {
+            handle_resume_polling(bot.clone(), msg.clone(), state.clone(), subsystem, user).await?;
         }
-        "⏸️ Pause System Resources" => {
-            handle_pause_polling(
-                bot.clone(),
-                msg.clone(),
-                state.clone(),
-                Subsystem::SystemResources,
-                user,
-            )
-            .await?;
-        }
-        "⏸️ Pause Systemd" => {
-            handle_pause_polling(
-                bot.clone(),
-                msg.clone(),
-                state.clone(),
-                Subsystem::Systemd,
-                user,
-            )
-            .await?;
-        }
-        "⏸️ Pause Docker Tracker" => {
-            handle_pause_polling(
-                bot.clone(),
-                msg.clone(),
-                state.clone(),
-                Subsystem::DockerTracker,
-                user,
-            )
-            .await?;
-        }
-        "▶️ Resume Process Tracker" => {
-            handle_resume_polling(
-                bot.clone(),
-                msg.clone(),
-                state.clone(),
-                Subsystem::ProcessTracker,
-                user,
-            )
-            .await?;
-        }
-        "▶️ Resume Screen Capture" => {
-            handle_resume_polling(
-                bot.clone(),
-                msg.clone(),
-                state.clone(),
-                Subsystem::ScreenCapture,
-                user,
-            )
-            .await?;
-        }
-        "▶️ Resume System Resources" => {
-            handle_resume_polling(
-                bot.clone(),
-                msg.clone(),
-                state.clone(),
-                Subsystem::SystemResources,
-                user,
-            )
-            .await?;
-        }
-        "▶️ Resume Systemd" => {
-            handle_resume_polling(
-                bot.clone(),
-                msg.clone(),
-                state.clone(),
-                Subsystem::Systemd,
-                user,
-            )
-            .await?;
-        }
-        "▶️ Resume Docker Tracker" => {
-            handle_resume_polling(
-                bot.clone(),
-                msg.clone(),
-                state.clone(),
-                Subsystem::DockerTracker,
-                user,
-            )
-            .await?;
-        }
-        _ => return Ok(false),
     }
     Ok(true)
 }

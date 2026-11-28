@@ -48,8 +48,12 @@ pub async fn handle_top_processes_menu(bot: Bot, msg: Message, state: State) -> 
 pub async fn handle_top_processes_by(
     bot: Bot,
     msg: Message,
+    state: State,
     by: process_tracker::ProcessesSortKey,
 ) -> Result<()> {
+    if !state.is_authorized(msg.chat.id) {
+        return send_auth_first_message(bot, msg.chat.id).await;
+    }
     let label = by.to_string();
     bot.send_message(
         msg.chat.id,
