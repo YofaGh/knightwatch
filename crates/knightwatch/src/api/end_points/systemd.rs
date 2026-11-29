@@ -2,7 +2,7 @@ use axum::{Extension, extract::Path, http::StatusCode, response::Json};
 
 use kw_types::{api::SetPollIntervalRequest, polling::PollStatus};
 
-use super::super::utils::{internal_server_error, not_found};
+use super::super::utils::{internal_server_error, not_found, poll_interval};
 use crate::{
     config::DisplayUser,
     systemd::{self, UnitSnapshot},
@@ -94,7 +94,7 @@ pub async fn systemd_set_poll_interval(
     Extension(user): Extension<DisplayUser>,
     Json(body): Json<SetPollIntervalRequest>,
 ) -> Result<StatusCode, (StatusCode, String)> {
-    systemd::set_poll_interval(user, std::time::Duration::from_millis(body.interval_ms))
+    systemd::set_poll_interval(user, poll_interval(body.interval_ms)?)
         .await
         .map_err(|error| internal_server_error(&error))?;
     Ok(StatusCode::OK)

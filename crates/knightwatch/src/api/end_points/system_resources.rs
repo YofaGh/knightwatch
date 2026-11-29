@@ -5,7 +5,7 @@ use kw_types::{
     polling::PollStatus,
 };
 
-use super::super::utils::{internal_server_error, not_found};
+use super::super::utils::{internal_server_error, not_found, poll_interval};
 use crate::{
     config::DisplayUser,
     system_resources::{self, RefreshMask, Thresholds},
@@ -201,7 +201,7 @@ pub async fn resources_set_poll_interval(
     Extension(user): Extension<DisplayUser>,
     Json(body): Json<SetPollIntervalRequest>,
 ) -> Result<StatusCode, (StatusCode, String)> {
-    system_resources::set_poll_interval(user, std::time::Duration::from_millis(body.interval_ms))
+    system_resources::set_poll_interval(user, poll_interval(body.interval_ms)?)
         .await
         .map_err(|error| internal_server_error(&error))?;
     Ok(StatusCode::OK)

@@ -13,7 +13,7 @@ use kw_types::{
     polling::PollStatus,
 };
 
-use super::super::utils::{internal_server_error, not_found};
+use super::super::utils::{internal_server_error, not_found, poll_interval};
 use crate::{
     config::DisplayUser,
     docker_tracker::{self, ContainerSnapshot},
@@ -169,7 +169,7 @@ pub async fn docker_set_poll_interval(
     Extension(user): Extension<DisplayUser>,
     Json(body): Json<SetPollIntervalRequest>,
 ) -> Result<StatusCode, (StatusCode, String)> {
-    docker_tracker::set_poll_interval(user, std::time::Duration::from_millis(body.interval_ms))
+    docker_tracker::set_poll_interval(user, poll_interval(body.interval_ms)?)
         .await
         .map_err(|error| internal_server_error(&error))?;
     Ok(StatusCode::OK)

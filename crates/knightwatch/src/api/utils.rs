@@ -10,6 +10,13 @@ pub const fn not_found(message: String) -> (StatusCode, String) {
     (StatusCode::NOT_FOUND, message)
 }
 
+/// The requested poll interval, or 400 if the trackers would refuse it.
+pub fn poll_interval(ms: u64) -> Result<std::time::Duration, (StatusCode, String)> {
+    let interval = std::time::Duration::from_millis(ms);
+    crate::utils::check_poll_interval(interval).map_err(|e| bad_request(e.to_string()))?;
+    Ok(interval)
+}
+
 pub fn internal_server_error(error: &crate::errors::Error) -> (StatusCode, String) {
     (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
 }
