@@ -497,3 +497,32 @@ async fn a_request_from_a_client_that_already_left_is_dropped() {
     rig.manager.handle_request(req).await;
     assert!(rig.manager.clients.is_empty());
 }
+
+// drift D5: a client logged out because users.json dropped its user is told so
+#[tokio::test]
+async fn a_removed_user_is_sent_logged_out() {
+    let mut rig = Rig::new();
+    let (gone, mut p_gone) = rig.connect().await;
+    let (kept, mut p_kept) = rig.connect().await;
+    finish_login(&mut rig, gone, LoginOutcome::Success(alice())).await;
+    let bob = crate::config::User {
+        username: "bob".into(),
+        ..alice()
+    };
+    finish_login(&mut rig, kept, LoginOutcome::Success(bob)).await;
+    recv(&mut p_gone).await; // AuthenticationSucceed
+    recv(&mut p_kept).await;
+
+    rig.manager.log_out_removed_users(&users_named(&["bob"]));
+
+    assert_eq!(
+        recv(&mut p_gone).await,
+        json(&Frame::push(SocketMessage::LoggedOut))
+    );
+    let other = timeout(
+        Duration::from_millis(200),
+        receive_message::<_, Frame>(&mut p_kept),
+    )
+    .await;
+    assert!(other.is_err(), "a client whose user stays gets nothing");
+}

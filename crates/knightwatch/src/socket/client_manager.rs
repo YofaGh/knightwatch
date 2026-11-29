@@ -104,15 +104,19 @@ impl ClientManager {
         }
     }
 
-    /// Logs out clients whose user is no longer in users.json.
+    /// Logs out clients whose user is no longer in users.json and tells them
+    /// with an id-less `LoggedOut`.
     pub fn log_out_removed_users(&mut self, users: &crate::config::Users) {
-        for client in self.clients.values_mut() {
+        for (client_id, client) in &mut self.clients {
             let removed = client
                 .get_display_user()
                 .is_some_and(|u| users.find(&u.username).is_none());
             if removed {
                 client.clear_display_user();
                 client.set_authentication(false);
+                if !client.try_send_event(SocketMessage::LoggedOut) {
+                    debug!("Dropped logout notice for client {client_id}: queue full or closed");
+                }
             }
         }
     }
