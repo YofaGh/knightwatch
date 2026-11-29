@@ -90,12 +90,18 @@ pub async fn recv_or_pending<T: Clone>(rx: &mut Option<broadcast::Receiver<T>>, 
 }
 
 pub async fn get_info() -> Info {
-    let args = &get_config().args;
+    info_from(get_config(), crate::process_tracker::get_root_pids().await)
+}
+
+/// Command flags read as "commands possible": a flag whose tracker is off is
+/// reported false, matching the routes `create_routers` mounts.
+const fn info_from(config: &crate::config::AppConfig, pid: Vec<u32>) -> Info {
+    let args = &config.args;
     Info {
         auth_enabled: args.enable_auth,
         shutdown_enabled: args.enable_shutdown,
         blind: args.is_blind(),
-        pid: crate::process_tracker::get_root_pids().await,
+        pid,
         top_processes: args.top_processes,
         limit_processes: args.limit_processes,
         telegram_bot: args.telegram,
@@ -103,10 +109,10 @@ pub async fn get_info() -> Info {
         systemd: args.is_systemd_enabled(),
         docker: args.docker,
         allow_process_commands: args.allow_process_commands,
-        allow_screen_commands: args.is_screen_commands_allowed(),
-        allow_system_resources_commands: args.allow_system_resources_commands,
-        allow_systemd_commands: args.is_systemd_commands_allowed(),
-        allow_docker_commands: args.allow_docker_commands,
+        allow_screen_commands: args.screen_commands_active(),
+        allow_system_resources_commands: args.system_resources_commands_active(),
+        allow_systemd_commands: args.systemd_commands_active(),
+        allow_docker_commands: args.docker_commands_active(),
     }
 }
 

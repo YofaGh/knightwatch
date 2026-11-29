@@ -450,3 +450,43 @@ async fn recv_or_pending_does_not_consume_the_receiver_option() {
         "the receiver must stay in place for the next call"
     );
 }
+
+// ───────────────────────── info ─────────────────────────
+
+fn info_with(flags: &[&str]) -> kw_types::Info {
+    use clap::Parser;
+    let mut argv = vec!["knightwatch"];
+    argv.extend_from_slice(flags);
+    let config = crate::config::AppConfig {
+        args: crate::config::CliArgs::try_parse_from(argv)
+            .expect("the test arguments should parse"),
+        persistent: crate::config::PersistentConfig::default(),
+    };
+    super::info_from(&config, Vec::new())
+}
+
+// drift D2: clients offered Sign in for a flag whose routes were never mounted
+#[test]
+fn info_reports_command_flags_only_while_their_tracker_runs() {
+    let idle = info_with(&[
+        "--allow-docker-commands",
+        "--allow-system-resources-commands",
+    ]);
+    assert!(!idle.allow_docker_commands);
+    assert!(!idle.allow_system_resources_commands);
+
+    let active = info_with(&[
+        "--docker",
+        "--allow-docker-commands",
+        "--system-resources",
+        "--allow-system-resources-commands",
+    ]);
+    assert!(active.allow_docker_commands);
+    assert!(active.allow_system_resources_commands);
+}
+
+#[test]
+fn info_reports_process_commands_as_given() {
+    // --allow-process-commands starts the process tracker itself
+    assert!(info_with(&["--allow-process-commands"]).allow_process_commands);
+}
