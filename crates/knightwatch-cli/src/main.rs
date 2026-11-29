@@ -350,7 +350,8 @@ async fn dispatch(command: Commands, api: &ApiClient) -> Result<(), Box<dyn Erro
 
         // ── Auth ──────────────────────────────────────────────────────────
         Commands::Login { username, password } => {
-            println!("{}", api.login(username, password).await?);
+            let response = api.login(username, password).await.map_err(login_error)?;
+            println!("{response}");
         }
         Commands::Logout => {
             api.logout().await?;
@@ -716,6 +717,16 @@ async fn watch(api: &ApiClient, stream: WatchStream, ticks: bool) -> Result<(), 
     Ok(())
 }
 
+/// The server's login lockout answers 429 with no body; say what it means.
+fn login_error(e: Box<dyn Error>) -> Box<dyn Error> {
+    match e.downcast_ref::<kw_clients::HttpError>() {
+        Some(h) if h.status == 429 => kw_types::socket::AuthFailedReason::TooManyAttempts
+            .to_string()
+            .into(),
+        _ => e,
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
@@ -728,3 +739,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     dispatch(cli.command, &api).await
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod tests;
