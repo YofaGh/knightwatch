@@ -16,6 +16,46 @@ use kw_types::{
 
 type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
 
+/// The server caps its own requests at 30 s, so this only ends one that never answers.
+const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(35);
+
+/// A non-success HTTP response.
+#[derive(Debug)]
+pub struct HttpError {
+    pub status: u16,
+    pub body: String,
+}
+
+impl std::fmt::Display for HttpError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "HTTP {}: {}", self.status, self.body)
+    }
+}
+
+impl std::error::Error for HttpError {}
+
+/// True only for an [`HttpError`] with status 401.
+#[must_use]
+pub fn is_unauthorized(err: &(dyn std::error::Error + 'static)) -> bool {
+    err.downcast_ref::<HttpError>()
+        .is_some_and(|e| e.status == 401)
+}
+
+/// Returns the body of a success response, or an [`HttpError`].
+async fn success_text(resp: reqwest::Response) -> Result<String> {
+    let status = resp.status();
+    let body = resp.text().await?;
+    if status.is_success() {
+        Ok(body)
+    } else {
+        Err(HttpError {
+            status: status.as_u16(),
+            body,
+        }
+        .into())
+    }
+}
+
 pub struct ApiClient {
     client: Client,
     base: String,
@@ -49,8 +89,12 @@ impl ApiClient {
     }
 
     async fn get_typed<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
-        let resp = self.bearer(self.client.get(self.url(path))).send().await?;
-        let text = resp.text().await?;
+        let resp = self
+            .bearer(self.client.get(self.url(path)))
+            .timeout(REQUEST_TIMEOUT)
+            .send()
+            .await?;
+        let text = success_text(resp).await?;
         Ok(serde_json::from_str(&text)?)
     }
 
@@ -61,29 +105,27 @@ impl ApiClient {
     ) -> Result<T> {
         let resp = self
             .bearer(self.client.get(self.url(path)).query(&params))
+            .timeout(REQUEST_TIMEOUT)
             .send()
             .await?;
-        let text = resp.text().await?;
+        let text = success_text(resp).await?;
         Ok(serde_json::from_str(&text)?)
     }
 
     async fn post<B: Serialize>(&self, path: &str, body: B) -> Result<Option<Value>> {
         let resp = self
             .bearer(self.client.post(self.url(path)).json(&body))
+            .timeout(REQUEST_TIMEOUT)
             .send()
             .await?;
         let status = resp.status();
-        let text = resp.text().await?;
-        if status.is_success() {
-            if text.is_empty() || status == reqwest::StatusCode::NO_CONTENT {
-                Ok(None)
-            } else {
-                Ok(Some(
-                    serde_json::from_str(&text).unwrap_or(Value::String(text)),
-                ))
-            }
+        let text = success_text(resp).await?;
+        if text.is_empty() || status == reqwest::StatusCode::NO_CONTENT {
+            Ok(None)
         } else {
-            Err(format!("HTTP {status}: {text}").into())
+            Ok(Some(
+                serde_json::from_str(&text).unwrap_or(Value::String(text)),
+            ))
         }
     }
 
@@ -94,9 +136,10 @@ impl ApiClient {
     ) -> Result<T> {
         let resp = self
             .bearer(self.client.post(self.url(path)).json(&body))
+            .timeout(REQUEST_TIMEOUT)
             .send()
             .await?;
-        let text = resp.text().await?;
+        let text = success_text(resp).await?;
         Ok(serde_json::from_str(&text)?)
     }
 
@@ -190,6 +233,18 @@ impl ApiClient {
     /// Returns an error if the request fails or the response cannot be deserialized.
     pub async fn info(&self) -> Result<kw_types::Info> {
         self.get_typed("/info").await
+    }
+
+    /// Fetches stored events matching the query.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the request fails or the response cannot be deserialized.
+    pub async fn history(
+        &self,
+        query: &kw_types::history::HistoryQuery,
+    ) -> Result<Vec<kw_types::event::StoredEvent>> {
+        self.get_typed_query("/history", query).await
     }
 
     /// Requests that the server shut down.
