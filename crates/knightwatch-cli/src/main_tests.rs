@@ -26,8 +26,27 @@ fn a_locked_out_login_says_to_wait() {
     );
 }
 
+// drift D8: a refused login says why, so a 401 elsewhere can mean "not signed in"
+#[test]
+fn a_wrong_login_says_so() {
+    assert_eq!(
+        login_error(http(401)).to_string(),
+        "Wrong username or password"
+    );
+}
+
 #[test]
 fn other_login_errors_are_unchanged() {
-    assert_eq!(login_error(http(401)).to_string(), "HTTP 401: ");
+    assert_eq!(login_error(http(500)).to_string(), "HTTP 500: ");
     assert_eq!(login_error("refused".into()).to_string(), "refused");
+}
+
+// drift D8: a command without a valid token used to print a bare "HTTP 401: "
+#[test]
+fn an_unauthorized_command_says_to_sign_in() {
+    assert_eq!(
+        command_error(http(401)).to_string(),
+        "Not signed in or the session expired: run `kwctl login` and pass the token with --token or KW_TOKEN"
+    );
+    assert_eq!(command_error(http(403)).to_string(), "HTTP 403: ");
 }

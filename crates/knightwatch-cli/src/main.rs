@@ -32,7 +32,7 @@ enum WatchStream {
 #[command(name = "kwctl", about = "CLI client for Knightwatch API", version)]
 struct Cli {
     /// Base URL of the API server
-    #[arg(long, short, env = "KW_URL", default_value = "http://localhost:8083")]
+    #[arg(long, short, env = "KW_URL", default_value = "http://127.0.0.1:8083")]
     url: String,
 
     /// Bearer token for authenticated requests
@@ -717,14 +717,22 @@ async fn watch(api: &ApiClient, stream: WatchStream, ticks: bool) -> Result<(), 
     Ok(())
 }
 
-/// The server's login lockout answers 429 with no body; say what it means.
+/// A refused login answers 401 or, when locked out, 429, both with no body; say what they mean.
 fn login_error(e: Box<dyn Error>) -> Box<dyn Error> {
-    match e.downcast_ref::<kw_clients::HttpError>() {
-        Some(h) if h.status == 429 => kw_types::socket::AuthFailedReason::TooManyAttempts
-            .to_string()
-            .into(),
+    use kw_types::socket::AuthFailedReason as R;
+    match e.downcast_ref::<kw_clients::HttpError>().map(|h| h.status) {
+        Some(401) => R::WrongCredentials.to_string().into(),
+        Some(429) => R::TooManyAttempts.to_string().into(),
         _ => e,
     }
+}
+
+/// Any other 401 means the token is missing, wrong or expired.
+fn command_error(e: Box<dyn Error>) -> Box<dyn Error> {
+    if kw_clients::is_unauthorized(e.as_ref()) {
+        return "Not signed in or the session expired: run `kwctl login` and pass the token with --token or KW_TOKEN".into();
+    }
+    e
 }
 
 #[tokio::main]
@@ -737,7 +745,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    dispatch(cli.command, &api).await
+    dispatch(cli.command, &api).await.map_err(command_error)
 }
 
 #[cfg(test)]
