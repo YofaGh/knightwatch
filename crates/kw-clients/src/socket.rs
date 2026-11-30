@@ -39,6 +39,8 @@ type Result<T, E = Box<dyn std::error::Error + Send + Sync>> = std::result::Resu
 
 // Larger than the server's 16 MiB cap: the server is trusted and replies like Screenshots can be large.
 const MAX_FRAME_LEN: usize = 256 * 1024 * 1024;
+/// The server's own cap (`knightwatch::socket::framing::MAX_FRAME_LEN`); it drops bigger frames.
+const MAX_SEND_LEN: usize = 16 * 1024 * 1024;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const EVENT_CAPACITY: usize = 256;
 
@@ -457,6 +459,13 @@ where
     W: AsyncWriteExt + Unpin + Send,
 {
     let data = serde_json::to_vec(frame)?;
+    if data.len() > MAX_SEND_LEN {
+        return Err(format!(
+            "frame too large to send: {} bytes, the server takes 16 MiB",
+            data.len()
+        )
+        .into());
+    }
     let length = u32::try_from(data.len()).map_err(|_| "frame too large to send")?;
     writer.write_all(&length.to_be_bytes()).await?;
     writer.write_all(&data).await?;

@@ -487,3 +487,14 @@ async fn cancelled_request_does_not_corrupt_the_stream() {
     let r = within(q2).await.unwrap().unwrap();
     assert!(matches!(r, SocketQueryResponse::FailedUnits { .. }));
 }
+
+// drift D8: the server drops frames over 16 MiB, so the client refuses to send them
+#[tokio::test]
+async fn a_request_over_the_server_limit_is_not_sent() {
+    let (client, mut conn) = setup().await;
+    let huge = "a".repeat(16 * 1024 * 1024 + 1);
+    let err = within(client.unit(huge)).await.unwrap_err();
+    assert!(err.to_string().contains("too large"), "{err}");
+    let nothing = tokio::time::timeout(Duration::from_millis(200), conn.rx.recv()).await;
+    assert!(nothing.is_err(), "nothing should reach the server");
+}
