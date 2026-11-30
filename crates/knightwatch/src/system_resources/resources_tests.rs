@@ -451,6 +451,26 @@ fn new_thresholds_apply_from_the_next_tick() {
     assert_eq!(t.snapshot().health, SystemHealth::Warning);
 }
 
+// drift D7: an out-of-range threshold is refused and the old ones stay
+#[test]
+fn out_of_range_thresholds_are_refused() {
+    let (mut t, mut rx) = running();
+    let thresholds = Thresholds {
+        cpu_warn: 150.0,
+        ..Thresholds::default()
+    };
+
+    let result = t.run(|user, response| SystemResourcesCommand::SetThresholds {
+        user,
+        thresholds,
+        response,
+    });
+
+    assert!(result.is_err());
+    assert_eq!(drain(&mut rx), ["command set_thresholds false"]);
+    assert_eq!(t.thresholds, Thresholds::default());
+}
+
 #[test]
 fn the_alarm_query_reports_when_an_active_alarm_started() {
     let (mut t, mut rx) = running();

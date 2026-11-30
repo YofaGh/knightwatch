@@ -208,9 +208,11 @@ impl<S: ResourceSource> SystemResources<S> {
                 thresholds,
                 response,
             } => {
-                self.thresholds = thresholds.clone();
-                info!("thresholds updated");
-                let result = Ok(());
+                let result = crate::utils::check_thresholds(&thresholds);
+                if result.is_ok() {
+                    self.thresholds = thresholds.clone();
+                    info!("thresholds updated");
+                }
                 self.emit_command_event(
                     user,
                     SystemResourcesCommandAction::SetThresholds { thresholds },

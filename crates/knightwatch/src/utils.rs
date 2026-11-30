@@ -14,6 +14,24 @@ pub fn check_poll_interval(interval: std::time::Duration) -> Result<()> {
     Ok(())
 }
 
+/// Every threshold is a percentage; NaN or anything outside 0–100 is refused.
+pub fn check_thresholds(t: &kw_types::resources::Thresholds) -> Result<()> {
+    let fields = [
+        ("cpu_warn", t.cpu_warn),
+        ("memory_warn", t.memory_warn),
+        ("disk_warn", t.disk_warn),
+        ("battery_low", t.battery_low),
+    ];
+    for (name, value) in fields {
+        if !(0.0..=100.0).contains(&value) {
+            return Err(Error::Other(format!(
+                "{name} must be between 0 and 100, got {value}"
+            )));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(debug_assertions)]
 pub fn start_dev_server() -> Option<std::process::Child> {
     if std::net::TcpStream::connect("localhost:5173").is_ok() {

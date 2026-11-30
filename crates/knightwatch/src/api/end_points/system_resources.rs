@@ -5,7 +5,7 @@ use kw_types::{
     polling::PollStatus,
 };
 
-use super::super::utils::{internal_server_error, not_found, poll_interval};
+use super::super::utils::{bad_request, internal_server_error, not_found, poll_interval};
 use crate::{
     config::DisplayUser,
     system_resources::{self, RefreshMask, Thresholds},
@@ -139,17 +139,16 @@ pub async fn resources_set_thresholds(
     Extension(user): Extension<DisplayUser>,
     Json(body): Json<SetThresholdsRequest>,
 ) -> Result<StatusCode, (StatusCode, String)> {
-    system_resources::set_thresholds(
-        user,
-        Thresholds {
-            cpu_warn: body.cpu_warn,
-            memory_warn: body.memory_warn,
-            disk_warn: body.disk_warn,
-            battery_low: body.battery_low,
-        },
-    )
-    .await
-    .map_err(|error| internal_server_error(&error))?;
+    let thresholds = Thresholds {
+        cpu_warn: body.cpu_warn,
+        memory_warn: body.memory_warn,
+        disk_warn: body.disk_warn,
+        battery_low: body.battery_low,
+    };
+    crate::utils::check_thresholds(&thresholds).map_err(|e| bad_request(e.to_string()))?;
+    system_resources::set_thresholds(user, thresholds)
+        .await
+        .map_err(|error| internal_server_error(&error))?;
     Ok(StatusCode::OK)
 }
 

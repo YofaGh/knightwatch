@@ -8,7 +8,7 @@
 )]
 
 use axum::{Extension, http::StatusCode, response::Json};
-use kw_types::api::SetPollIntervalRequest;
+use kw_types::api::{SetPollIntervalRequest, SetThresholdsRequest};
 
 use crate::config::DisplayUser;
 
@@ -52,4 +52,17 @@ async fn a_zero_poll_interval_is_a_bad_request_on_every_monitor() {
         status(super::system_resources::resources_set_poll_interval(user(), zero()).await),
         bad
     );
+}
+
+// drift D7: out-of-range thresholds are the caller's mistake too
+#[tokio::test]
+async fn out_of_range_thresholds_are_a_bad_request() {
+    let body = Json(SetThresholdsRequest {
+        cpu_warn: 90.0,
+        memory_warn: -5.0,
+        disk_warn: 90.0,
+        battery_low: 15.0,
+    });
+    let result = super::system_resources::resources_set_thresholds(user(), body).await;
+    assert_eq!(status(result), StatusCode::BAD_REQUEST);
 }

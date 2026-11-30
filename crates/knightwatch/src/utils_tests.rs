@@ -490,3 +490,28 @@ fn info_reports_process_commands_as_given() {
     // --allow-process-commands starts the process tracker itself
     assert!(info_with(&["--allow-process-commands"]).allow_process_commands);
 }
+
+// ───────────────────────── check_thresholds ─────────────────────────
+
+fn thresholds(cpu_warn: f32) -> kw_types::resources::Thresholds {
+    kw_types::resources::Thresholds {
+        cpu_warn,
+        ..Default::default()
+    }
+}
+
+// drift D7: thresholds are percentages; anything else was stored as given
+#[test]
+fn thresholds_must_be_percentages() {
+    assert!(super::check_thresholds(&thresholds(0.0)).is_ok());
+    assert!(super::check_thresholds(&thresholds(100.0)).is_ok());
+    for bad in [-1.0, 100.5, f32::NAN, f32::INFINITY] {
+        let err = super::check_thresholds(&thresholds(bad)).unwrap_err();
+        assert!(err.to_string().contains("cpu_warn"), "{err}");
+    }
+    let low_battery = kw_types::resources::Thresholds {
+        battery_low: 101.0,
+        ..Default::default()
+    };
+    assert!(super::check_thresholds(&low_battery).is_err());
+}
