@@ -1,19 +1,47 @@
+@font-face {
+  font-family: "Public Sans";
+  src: url("./fonts/public-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
 :root {
-  --bg-body: #09090b;
-  --bg-panel: #121214;
-  --bg-card: #18181b;
-  --bg-elev: #1c1c20;
-  --border: #27272a;
-  --border-soft: #1f1f23;
-  --text-base: #fafafa;
-  --text-muted: #a1a1aa;
-  --accent: #3b82f6;
-  --accent-2: #8b5cf6;
-  --accent-glow: rgba(59, 130, 246, 0.12);
-  --success: #10b981;
-  --warning: #f59e0b;
-  --error: #ef4444;
-  --topbar-h: 60px;
+  color-scheme: dark;
+
+  --ground: #171719;
+  --surface: #131217;
+  --raised: #212023;
+  --border: #222224;
+  --rule: #1b1a1f;
+  --control: #3a3a3e;
+  --text: #ffffff;
+  --muted: #8a8c92;
+  --accent: #4a8ad6;
+  --positive: #44a282;
+  --negative: #e5566f;
+  --warning: #d9a441;
+  --pill-positive-bg: #1b2828;
+  --pill-positive-ink: #5fc39c;
+  --pill-negative-bg: #2c1a20;
+  --pill-negative-ink: #e5566f;
+  --pill-warning-bg: #2a2416;
+  --pill-warning-ink: #d9a441;
+  --pill-neutral-bg: #212023;
+  --pill-neutral-ink: #bdbdc0;
+
+  --font: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --figure: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --radius: 6px;
+  --gap: 20px;
+  --row: 42px;
+  --control-height: 32px;
 }
 
 *,
@@ -30,54 +58,226 @@ body {
 }
 
 body {
-  background:
-    radial-gradient(
-      1200px 600px at 10% -10%,
-      rgba(59, 130, 246, 0.08),
-      transparent 60%
-    ),
-    radial-gradient(
-      900px 500px at 110% 10%,
-      rgba(139, 92, 246, 0.06),
-      transparent 60%
-    ),
-    var(--bg-body);
-  color: var(--text-base);
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    Roboto,
-    "Helvetica Neue",
-    Arial,
-    sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
-  height: 100vh;
-  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.45;
+  height: 100dvh;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
 }
 
 #app {
   display: contents;
 }
 
-/* Scrollbar */
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Pages */
+.page {
+  height: 100%;
+  overflow-y: auto;
+  padding: 28px 32px 40px;
+}
+
+.page-title {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.page-line {
+  color: var(--muted);
+  margin: 2px 0 20px;
+}
+
+.num {
+  font-family: var(--figure);
+  font-variant-numeric: tabular-nums;
+}
+
+.dim {
+  color: var(--muted);
+}
+
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Controls */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-height);
+  padding: 4px 14px;
+  background: none;
+  border: 1px solid var(--control);
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--raised);
+  border-color: #55555a;
+}
+
+.btn:active:not(:disabled) {
+  background: #2a292d;
+}
+
+.btn:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.btn-danger {
+  color: var(--negative);
+  border-color: #6a3340;
+}
+
+.input {
+  min-height: var(--control-height);
+  padding: 4px 10px;
+  background: var(--surface);
+  border: 1px solid var(--control);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.input::placeholder {
+  color: var(--muted);
+}
+
+/* Label and value rows */
+.kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 0;
+}
+
+.kv > :first-child {
+  color: var(--muted);
+  flex: none;
+}
+
+.kv > :last-child {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* Usage bars */
+.track {
+  height: 4px;
+  border-radius: 2px;
+  background: #2a2a2e;
+  overflow: hidden;
+}
+
+.track > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.track.bad > i {
+  background: var(--negative);
+}
+
+/* One selected option, marked by a 1px line as wide as its label */
+.switcher {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+
+.switcher button,
+.switcher a {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  padding: 6px 0;
+  min-height: var(--control-height);
+  cursor: pointer;
+  transition: color 0.12s;
+}
+
+.switcher button:hover,
+.switcher a:hover {
+  color: var(--text);
+}
+
+.switcher .on {
+  color: var(--text);
+  box-shadow: 0 1px 0 var(--accent);
+}
+
+@media (max-width: 640px) {
+  :root {
+    --control-height: 44px;
+  }
+
+  .page {
+    padding: 16px 16px 32px;
+  }
+
+  /* The slim top bar already shows the page name. */
+  .page-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .page-line {
+    margin-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
+  background: var(--control);
   border-radius: 10px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
 }

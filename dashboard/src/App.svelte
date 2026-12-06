@@ -1,370 +1,196 @@
 <script>
   import { onMount } from "svelte";
   import "./global.css";
-  import ScreensPane from "./lib/components/ScreensPane.svelte";
-  import SystemResourcesPane from "./lib/components/SystemResourcesPane.svelte";
-  import ProcessesPane from "./lib/components/ProcessesPane.svelte";
-  import SystemdPane from "./lib/components/SystemdPane.svelte";
-  import LoginPage from "./lib/components/LoginPage.svelte";
-  import DockerPane from "./lib/components/DockerPane.svelte";
-  import HistoryPane from "./lib/components/HistoryPane.svelte";
-  import TopBar from "./lib/components/TopBar.svelte";
-  import { auth, apiFetch } from "./lib/api.js";
+  import Overview from "./lib/pages/Overview.svelte";
+  import Machine from "./lib/pages/Machine.svelte";
+  import Workloads from "./lib/pages/Workloads.svelte";
+  import Screens from "./lib/pages/Screens.svelte";
+  import Events from "./lib/pages/Events.svelte";
+  import Settings from "./lib/pages/Settings.svelte";
+  import Login from "./lib/pages/Login.svelte";
+  import Sidebar from "./lib/ui/Sidebar.svelte";
+  import BottomNav from "./lib/ui/BottomNav.svelte";
+  import Icon from "./lib/ui/Icon.svelte";
+  import { auth } from "./lib/api.js";
+  import { PAGE_LABELS, parseRoute, routeHash, visiblePages } from "./lib/routes.js";
+  import { startStore, stopStore, store } from "./lib/data/store.svelte.js";
 
-  // ── State ──────────────────────────────────────────────────────────
-  let activeTab = $state("screens");
-  let info = $state(null);
-  let shutdownDisabled = $state(false);
-  let shutdownLabel = $state("Shutdown");
+  const SIDEBAR_KEY = "kw.sidebar";
 
-  // ── Alarms ────────────────────────────────────────────────────────
-  let alarms = $state(null);
-
-  // ── Per-pane statuses ──────────────────────────────────────────────
-  let paneStatuses = $state({
-    screens: null,
-    system: null,
-    processes: null,
-    systemd: null,
-    docker: null,
-    history: null,
-    app: null, // for shutdown / app-level messages
-  });
-
-  function setPaneStatus(pane, label, error = false) {
-    paneStatuses = { ...paneStatuses, [pane]: { label, error } };
+  function readCollapsed() {
+    try {
+      const saved = localStorage.getItem(SIDEBAR_KEY);
+      if (saved !== null) return saved === "collapsed";
+    } catch {}
+    return window.innerWidth <= 1100;
   }
 
-  // Derived: app-level overrides first, then active tab, then first error, then first non-null
-  let status = $derived(
-    (() => {
-      if (paneStatuses.app) return paneStatuses.app;
-      const active = paneStatuses[activeTab];
-      if (active) return active;
-      const errEntry = Object.values(paneStatuses).find((s) => s?.error);
-      if (errEntry) return errEntry;
-      return (
-        Object.values(paneStatuses).find((s) => s !== null) ?? {
-          label: "Loading…",
-          error: false,
-        }
-      );
-    })(),
-  );
-
-  let statusLabel = $derived(status.label);
-  let statusError = $derived(status.error);
-
-  // ── Auth ───────────────────────────────────────────────────────────
-  let needsLogin = $derived(info !== null && info.auth_enabled && !$auth.token);
-  let showLoginButton = $derived(
-    info !== null &&
-      !info.auth_enabled &&
-      (info.allow_process_commands ||
-        info.allow_screen_commands ||
-        info.allow_system_resources_commands ||
-        info.allow_docker_commands ||
-        info.allow_systemd_commands) &&
-      !$auth.token,
-  );
-
-  function onLogin() {
-    loadInfo();
-  }
-
+  let collapsed = $state(readCollapsed());
+  let hash = $state(location.hash);
   let showLoginPage = $state(false);
 
-  function handleLoginButton() {
-    showLoginPage = true;
-  }
-
-  function handleLoginPageLogin() {
-    showLoginPage = false;
-    loadInfo();
-  }
-
-  function handleLoginPageBack() {
-    showLoginPage = false;
-  }
-
-  // ── Tab visibility ─────────────────────────────────────────────────
-  let showScreens = $derived(!info || !info.blind);
-  let showSystem = $derived(!info || info.system_resources !== false);
-  let showDocker = $derived(!info || info.docker !== false);
-  let showProcesses = $derived(
-    !info ||
-      (info.pid && info.pid.length > 0) ||
-      info.top_processes === true ||
-      info.allow_process_commands === true,
-  );
-  let showSystemd = $derived(!info || info.systemd !== false);
-  let historyAuthed = $derived(!info?.auth_enabled || !!$auth.token);
-
-  const TAB_NAMES = [
-    "screens",
-    "system",
-    "processes",
-    "systemd",
-    "docker",
-    "history",
-  ];
-
-  // ── TopBar ref (for indicator control) ────────────────────────────
-  let topbar = $state(null);
-
-  // ── Tab activation ─────────────────────────────────────────────────
-  function activateTab(name, { focus = false } = {}) {
-    activeTab = name;
+  function toggleSidebar() {
+    collapsed = !collapsed;
     try {
-      history.replaceState(null, "", "#" + name);
+      localStorage.setItem(SIDEBAR_KEY, collapsed ? "collapsed" : "expanded");
     } catch {}
-    requestAnimationFrame(() => {
-      topbar?.moveIndicator(name);
-      if (focus) topbar?.getTabEl(name)?.focus();
-    });
   }
 
-  // ── info load ───────────────────────────────────────────────────
-  async function loadInfo() {
-    try {
-      const r = await apiFetch("/api/info");
-      if (!r.ok) throw new Error("info fetch failed");
-      info = await r.json();
-    } catch (e) {
-      if (e?.message === "Unauthorized") return;
-      info = {
-        auth_enabled: false,
-        shutdown_enabled: false,
-        blind: false,
-        pid: [],
-        top_processes: false,
-        limit_processes: 5,
-        telegram_bot: false,
-        system_resources: false,
-        systemd: false,
-        docker: false,
-        allow_process_commands: false,
-        allow_screen_commands: false,
-        allow_system_resources_commands: false,
-        allow_systemd_commands: false,
-        allow_docker_commands: false,
-      };
-    }
+  let info = $derived(store.info);
+  let needsLogin = $derived(Boolean(info?.auth_enabled && !$auth.token));
+  let pages = $derived(info ? visiblePages(info) : []);
+  // Goes through a string so `route` only changes when the route itself does,
+  // not every time the info poll or a hash change rebuilds the same values.
+  let routeKey = $derived(info ? JSON.stringify(parseRoute(hash, info)) : null);
+  let route = $derived(routeKey ? JSON.parse(routeKey) : { page: null, view: null, item: null });
+  let hostname = $derived(store.system.data?.host?.hostname ?? null);
 
-    if (info.blind && activeTab === "screens") {
-      activateTab("system");
-    }
+  // Rewrites old and invalid links, unless the server is unreachable and pages are unknown.
+  $effect(() => {
+    if (!info || store.infoError || !route.page) return;
+    const canonical = routeHash(route);
+    if (canonical !== location.hash) history.replaceState(null, "", canonical);
+  });
 
-    requestAnimationFrame(() => {
-      const visibleTabs = TAB_NAMES.filter((t) => {
-        if (t === "screens" && info.blind) return false;
-        if (t === "system" && !info.system_resources) return false;
-        if (t === "systemd" && !info.systemd) return false;
-        if (t === "docker" && !info.docker) return false;
-        return true;
-      });
-      if (!visibleTabs.includes(activeTab)) {
-        activateTab(visibleTabs[0] ?? "processes");
-      } else {
-        topbar?.moveIndicator(activeTab);
-      }
-    });
+  $effect(() => {
+    if (needsLogin) stopStore();
+  });
+
+  function afterLogin() {
+    showLoginPage = false;
+    stopStore();
+    startStore();
   }
 
-  async function loadAlarms() {
-    try {
-      const r = await apiFetch("/api/alarms");
-      if (!r.ok) throw new Error("alarms fetch failed");
-      alarms = await r.json();
-    } catch (e) {
-      if (e?.message === "Unauthorized") return;
-    }
-  }
-
-  // ── Shutdown ──────────────────────────────────────────────────────
-  async function handleShutdown() {
-    if (!confirm("Shut down the server?")) return;
-    shutdownDisabled = true;
-    shutdownLabel = "Shutting down…";
-    try {
-      await apiFetch("/api/shutdown", { method: "POST" });
-    } catch {}
-    setPaneStatus("app", "● OFFLINE · Server shut down", true);
-  }
-
-  // ── Init ──────────────────────────────────────────────────────────
   onMount(() => {
-    const fromHash = (location.hash || "").replace("#", "");
-    const initial = TAB_NAMES.includes(fromHash) ? fromHash : "screens";
-    requestAnimationFrame(() => activateTab(initial));
-    let alarmsInterval = null;
-    loadInfo().then(() => {
-      if (info?.system_resources) {
-        loadAlarms();
-        alarmsInterval = setInterval(loadAlarms, 10000);
-      }
-    });
-    const onResize = () => topbar?.moveIndicator(activeTab);
-    window.addEventListener("resize", onResize);
+    const onHash = () => (hash = location.hash);
+    addEventListener("hashchange", onHash);
+    startStore();
     return () => {
-      window.removeEventListener("resize", onResize);
-      if (alarmsInterval) clearInterval(alarmsInterval);
+      removeEventListener("hashchange", onHash);
+      stopStore();
     };
   });
 </script>
 
 {#if needsLogin}
-  <LoginPage {onLogin} />
+  <Login onLogin={afterLogin} />
 {:else if showLoginPage}
-  <LoginPage onLogin={handleLoginPageLogin} onBack={handleLoginPageBack} />
-{:else}
-  <TopBar
-    bind:this={topbar}
-    {info}
-    {alarms}
-    {activeTab}
-    status={statusLabel}
-    {statusError}
-    {showScreens}
-    {showSystem}
-    {showProcesses}
-    {showSystemd}
-    {showDocker}
-    {showLoginButton}
-    {shutdownDisabled}
-    {shutdownLabel}
-    onactivatetab={activateTab}
-    onshutdown={handleShutdown}
-    onloginbutton={handleLoginButton}
-  />
+  <Login onLogin={afterLogin} onBack={() => (showLoginPage = false)} />
+{:else if info}
+  <div class="shell">
+    <div class="side-wrap">
+      <Sidebar
+        {route}
+        {pages}
+        {hostname}
+        status={store.status}
+        workloadCount={store.attention.workloadCount}
+        {collapsed}
+        ontoggle={toggleSidebar}
+      />
+    </div>
 
-  <div id="panes">
-    {#if info}
-      {#if showScreens}
-        <section
-          class="pane"
-          class:active={activeTab === "screens"}
-          role="tabpanel"
-        >
-          <ScreensPane
-            active={activeTab === "screens"}
-            enabled={!info.blind}
-            allowScreenCommands={info.allow_screen_commands ?? false}
-            isAuthenticated={!!$auth.token}
-            onstatus={(label, error) => setPaneStatus("screens", label, error)}
-          />
-        </section>
-      {/if}
+    <div class="column">
+      <header class="phone-bar">
+        <span class="phone-title">{PAGE_LABELS[route.page]}</span>
+        {#if store.status.kind !== "live"}
+          <a class="phone-status" href="#settings">
+            {store.status.kind === "offline" ? "Offline" : `${store.status.pausedCount} paused`}
+          </a>
+        {/if}
+        <a class="phone-settings" href="#settings" aria-label="Settings"><Icon name="settings" size={18} /></a>
+      </header>
 
-      {#if showSystem}
-        <section
-          class="pane"
-          class:active={activeTab === "system"}
-          role="tabpanel"
-        >
-          <SystemResourcesPane
-            active={activeTab === "system"}
-            enabled={info.system_resources}
-            allowSystemResourcesCommands={info.allow_system_resources_commands ??
-              false}
-            isAuthenticated={!!$auth.token}
-            onstatus={(label, error) => setPaneStatus("system", label, error)}
-          />
-        </section>
-      {/if}
+      <main id="content">
+        {#if route.page === "overview"}
+          <Overview />
+        {:else if route.page === "machine"}
+          <Machine />
+        {:else if route.page === "workloads"}
+          <Workloads {route} {info} />
+        {:else if route.page === "screens"}
+          <Screens />
+        {:else if route.page === "events"}
+          <Events />
+        {:else if route.page === "settings"}
+          <Settings onsignin={() => (showLoginPage = true)} />
+        {/if}
+      </main>
 
-      {#if showProcesses}
-        <section
-          class="pane"
-          class:active={activeTab === "processes"}
-          role="tabpanel"
-        >
-          <ProcessesPane
-            active={activeTab === "processes"}
-            hasPids={info.pid && info.pid.length > 0}
-            hasTopProcesses={info.top_processes}
-            limitProcesses={info.limit_processes ?? 50}
-            allowProcessCommands={info.allow_process_commands ?? false}
-            isAuthenticated={!!$auth.token}
-            onstatus={(label, error) =>
-              setPaneStatus("processes", label, error)}
-          />
-        </section>
-      {/if}
-
-      {#if showSystemd}
-        <section
-          class="pane"
-          class:active={activeTab === "systemd"}
-          role="tabpanel"
-        >
-          <SystemdPane
-            active={activeTab === "systemd"}
-            enabled={info.systemd}
-            allowSystemdCommands={info.allow_systemd_commands ?? false}
-            isAuthenticated={!!$auth.token}
-            onstatus={(label, error) => setPaneStatus("systemd", label, error)}
-          />
-        </section>
-      {/if}
-
-      {#if showDocker}
-        <section
-          class="pane"
-          class:active={activeTab === "docker"}
-          role="tabpanel"
-        >
-          <DockerPane
-            active={activeTab === "docker"}
-            enabled={info.docker}
-            allowDockerCommands={info.allow_docker_commands ?? false}
-            isAuthenticated={!!$auth.token}
-            onstatus={(label, error) => setPaneStatus("docker", label, error)}
-          />
-        </section>
-      {/if}
-
-      <section
-        class="pane"
-        class:active={activeTab === "history"}
-        role="tabpanel"
-      >
-        <HistoryPane
-          active={activeTab === "history"}
-          isAuthenticated={historyAuthed}
-          onstatus={(label, error) => setPaneStatus("history", label, error)}
-        />
-      </section>
-    {/if}
+      <div class="bottom-wrap">
+        <BottomNav {route} {pages} workloadCount={store.attention.workloadCount} />
+      </div>
+    </div>
   </div>
 {/if}
 
 <style>
-  /* ── Pane container ───────────────────────────────────── */
-  #panes {
-    flex: 1;
-    position: relative;
-    overflow: hidden;
-  }
-  .pane {
-    position: absolute;
-    inset: 0;
-    display: none;
-    flex-direction: column;
-    overflow: hidden;
-    animation: paneIn 0.25s ease both;
-  }
-  .pane.active {
+  .shell {
     display: flex;
+    height: 100dvh;
   }
-  @keyframes paneIn {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
+
+  .side-wrap {
+    display: flex;
+    flex: none;
+  }
+
+  .column {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  main {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .phone-bar,
+  .bottom-wrap {
+    display: none;
+  }
+
+  @media (max-width: 640px) {
+    .side-wrap {
+      display: none;
     }
-    to {
-      opacity: 1;
-      transform: translateY(0);
+
+    .bottom-wrap {
+      display: block;
+    }
+
+    .phone-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 48px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      flex: none;
+    }
+
+    .phone-title {
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .phone-status {
+      color: var(--warning);
+      font-size: 12px;
+    }
+
+    .phone-settings {
+      margin-left: auto;
+      width: 44px;
+      height: 44px;
+      margin-right: -12px;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
     }
   }
 </style>
