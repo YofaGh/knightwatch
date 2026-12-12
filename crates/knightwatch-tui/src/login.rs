@@ -7,6 +7,8 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Paragraph},
 };
 
+use crate::widgets::theme;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Field {
     Username,
@@ -84,7 +86,7 @@ impl LoginState {
             }
             KeyCode::Enter => {
                 if self.username.is_empty() {
-                    self.error = Some("username is required".into());
+                    self.error = Some("Username is required".into());
                 } else {
                     self.submitting = true;
                     self.error = None;
@@ -133,12 +135,12 @@ impl LoginState {
         let block = Block::default()
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(Color::Cyan))
+            .border_style(Style::default().fg(theme::ACCENT))
             .title(
                 Line::from(Span::styled(
-                    " ◈ Knightwatch ",
+                    " Knightwatch ",
                     Style::default()
-                        .fg(Color::Cyan)
+                        .fg(theme::ACCENT)
                         .add_modifier(Modifier::BOLD),
                 ))
                 .alignment(Alignment::Center),
@@ -175,8 +177,8 @@ impl LoginState {
 
         frame.render_widget(
             Paragraph::new(Span::styled(
-                "sign in to continue",
-                Style::default().fg(Color::DarkGray),
+                "Sign in to continue",
+                Style::default().fg(theme::TEXT_MUTED),
             )),
             rows[0],
         );
@@ -185,7 +187,7 @@ impl LoginState {
             frame,
             rows[2],
             rows[3],
-            "USERNAME",
+            "Username",
             &self.username,
             false,
             Field::Username,
@@ -194,7 +196,7 @@ impl LoginState {
             frame,
             rows[5],
             rows[6],
-            "PASSWORD",
+            "Password",
             &self.password,
             true,
             Field::Password,
@@ -202,34 +204,36 @@ impl LoginState {
 
         let status = if self.submitting {
             Line::from(Span::styled(
-                "⏳ logging in…",
+                "Signing in…",
                 Style::default()
-                    .fg(Color::Yellow)
+                    .fg(theme::WARNING)
                     .add_modifier(Modifier::ITALIC),
             ))
         } else if let Some(err) = &self.error {
             Line::from(vec![
                 Span::styled(
                     "✗ ",
-                    Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+                    Style::default()
+                        .fg(theme::DANGER)
+                        .add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(err.clone(), Style::default().fg(Color::Red)),
+                Span::styled(err.clone(), Style::default().fg(theme::DANGER)),
             ])
         } else if self.cancellable {
             Line::from(vec![
-                Span::styled("Tab", Style::default().fg(Color::Cyan)),
-                Span::styled(" switch  ", Style::default().fg(Color::DarkGray)),
-                Span::styled("Enter", Style::default().fg(Color::Cyan)),
-                Span::styled(" login  ", Style::default().fg(Color::DarkGray)),
-                Span::styled("Esc", Style::default().fg(Color::Cyan)),
-                Span::styled(" cancel", Style::default().fg(Color::DarkGray)),
+                Span::styled("Tab", Style::default().fg(theme::ACCENT)),
+                Span::styled(" switch  ", Style::default().fg(theme::TEXT_MUTED)),
+                Span::styled("Enter", Style::default().fg(theme::ACCENT)),
+                Span::styled(" sign in  ", Style::default().fg(theme::TEXT_MUTED)),
+                Span::styled("Esc", Style::default().fg(theme::ACCENT)),
+                Span::styled(" cancel", Style::default().fg(theme::TEXT_MUTED)),
             ])
         } else {
             Line::from(vec![
-                Span::styled("Tab", Style::default().fg(Color::Cyan)),
-                Span::styled(" switch  ", Style::default().fg(Color::DarkGray)),
-                Span::styled("Enter", Style::default().fg(Color::Cyan)),
-                Span::styled(" login", Style::default().fg(Color::DarkGray)),
+                Span::styled("Tab", Style::default().fg(theme::ACCENT)),
+                Span::styled(" switch  ", Style::default().fg(theme::TEXT_MUTED)),
+                Span::styled("Enter", Style::default().fg(theme::ACCENT)),
+                Span::styled(" sign in", Style::default().fg(theme::TEXT_MUTED)),
             ])
         };
         frame.render_widget(Paragraph::new(status), rows[8]);
@@ -251,10 +255,10 @@ impl LoginState {
         let marker = if focused { "▸ " } else { "  " };
         let label_style = if focused {
             Style::default()
-                .fg(Color::Cyan)
+                .fg(theme::ACCENT)
                 .add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(Color::DarkGray)
+            Style::default().fg(theme::TEXT_MUTED)
         };
         frame.render_widget(
             Paragraph::new(format!("{marker}{label}")).style(label_style),
@@ -262,7 +266,7 @@ impl LoginState {
         );
 
         let display = if mask {
-            "•".repeat(value.chars().count())
+            "●".repeat(value.chars().count())
         } else {
             value.to_string()
         };
@@ -270,15 +274,15 @@ impl LoginState {
 
         let base_style = if focused {
             Style::default()
-                .fg(Color::White)
+                .fg(theme::TEXT)
                 .add_modifier(Modifier::UNDERLINED)
         } else {
-            Style::default().fg(Color::Gray)
+            Style::default().fg(theme::TEXT_DIM)
         };
 
         let mut spans = vec![Span::styled("  ", Style::default())];
         if display.is_empty() && !show_cursor {
-            spans.push(Span::styled("", Style::default().fg(Color::DarkGray)));
+            spans.push(Span::styled("", Style::default().fg(theme::TEXT_MUTED)));
         } else {
             spans.push(Span::styled(display, base_style));
         }
@@ -286,7 +290,7 @@ impl LoginState {
             spans.push(Span::styled(
                 "▏",
                 Style::default()
-                    .fg(Color::Cyan)
+                    .fg(theme::ACCENT)
                     .add_modifier(Modifier::SLOW_BLINK),
             ));
         }

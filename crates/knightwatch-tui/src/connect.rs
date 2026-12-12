@@ -1,4 +1,8 @@
+use std::time::Duration;
+
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use kw_clients::ApiClient;
+use kw_types::Info;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -6,6 +10,8 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
 };
+
+use crate::widgets::theme;
 
 pub enum ConnectOutcome {
     None,
@@ -59,7 +65,7 @@ impl ConnectState {
             KeyCode::Enter => {
                 let trimmed = self.url.trim();
                 if trimmed.is_empty() {
-                    self.error = Some("server url is required".into());
+                    self.error = Some("Server URL is required".into());
                 } else {
                     self.connecting = true;
                     self.error = None;
@@ -104,12 +110,12 @@ impl ConnectState {
         let block = Block::default()
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(Color::Cyan))
+            .border_style(Style::default().fg(theme::ACCENT))
             .title(
                 Line::from(Span::styled(
-                    " ◈ Knightwatch ",
+                    " Knightwatch ",
                     Style::default()
-                        .fg(Color::Cyan)
+                        .fg(theme::ACCENT)
                         .add_modifier(Modifier::BOLD),
                 ))
                 .alignment(Alignment::Center),
@@ -142,17 +148,17 @@ impl ConnectState {
 
         frame.render_widget(
             Paragraph::new(Span::styled(
-                "connect to a knightwatch server",
-                Style::default().fg(Color::DarkGray),
+                "Connect to a Knightwatch server",
+                Style::default().fg(theme::TEXT_MUTED),
             )),
             rows[0],
         );
 
         frame.render_widget(
             Paragraph::new(Span::styled(
-                "▸ SERVER URL",
+                "▸ Server URL",
                 Style::default()
-                    .fg(Color::Cyan)
+                    .fg(theme::ACCENT)
                     .add_modifier(Modifier::BOLD),
             )),
             rows[2],
@@ -163,14 +169,14 @@ impl ConnectState {
         spans.push(Span::styled(
             self.url.clone(),
             Style::default()
-                .fg(Color::White)
+                .fg(theme::TEXT)
                 .add_modifier(Modifier::UNDERLINED),
         ));
         if show_cursor {
             spans.push(Span::styled(
                 "▏",
                 Style::default()
-                    .fg(Color::Cyan)
+                    .fg(theme::ACCENT)
                     .add_modifier(Modifier::SLOW_BLINK),
             ));
         }
@@ -178,27 +184,45 @@ impl ConnectState {
 
         let status = if self.connecting {
             Line::from(Span::styled(
-                "⏳ connecting…",
+                "Connecting…",
                 Style::default()
-                    .fg(Color::Yellow)
+                    .fg(theme::WARNING)
                     .add_modifier(Modifier::ITALIC),
             ))
         } else if let Some(err) = &self.error {
             Line::from(vec![
                 Span::styled(
                     "✗ ",
-                    Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+                    Style::default()
+                        .fg(theme::DANGER)
+                        .add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(err.clone(), Style::default().fg(Color::Red)),
+                Span::styled(err.clone(), Style::default().fg(theme::DANGER)),
             ])
         } else {
             Line::from(vec![
-                Span::styled("Enter", Style::default().fg(Color::Cyan)),
-                Span::styled(" connect  ", Style::default().fg(Color::DarkGray)),
-                Span::styled("Esc", Style::default().fg(Color::Cyan)),
-                Span::styled(" quit", Style::default().fg(Color::DarkGray)),
+                Span::styled("Enter", Style::default().fg(theme::ACCENT)),
+                Span::styled(" connect  ", Style::default().fg(theme::TEXT_MUTED)),
+                Span::styled("Esc", Style::default().fg(theme::ACCENT)),
+                Span::styled(" quit", Style::default().fg(theme::TEXT_MUTED)),
             ])
         };
         frame.render_widget(Paragraph::new(status), rows[5]);
     }
 }
+
+/// How long the connect screen waits for the server's `/info`.
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Asks the server for its `info`, giving up after `wait` so the screen stays usable.
+pub async fn fetch_info(api: &ApiClient, wait: Duration) -> Result<Info, String> {
+    match tokio::time::timeout(wait, api.info()).await {
+        Ok(Ok(info)) => Ok(info),
+        Ok(Err(e)) => Err(format!("failed to connect: {e}")),
+        Err(_) => Err("failed to connect: timed out".to_string()),
+    }
+}
+
+#[cfg(test)]
+#[path = "connect_tests.rs"]
+mod tests;

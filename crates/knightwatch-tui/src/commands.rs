@@ -1,6 +1,6 @@
 use tokio::sync::mpsc::Sender;
 
-use crate::events::{AppEvent, CommandOutcome};
+use crate::events::{AppEvent, CommandOutcome, RequestError};
 
 /// Fires one command in the background and reports the outcome back
 /// through the same event channel everything else flows through — no
@@ -12,7 +12,6 @@ use crate::events::{AppEvent, CommandOutcome};
 /// `|_| CommandOutcome::Ack` for endpoints that just return `()`.
 pub fn spawn_command<T, Fut, M>(
     tx: Sender<AppEvent>,
-    tab: &'static str,
     label: &'static str,
     request: Fut,
     into_outcome: M,
@@ -21,9 +20,7 @@ pub fn spawn_command<T, Fut, M>(
     M: FnOnce(T) -> CommandOutcome + Send + 'static,
 {
     tokio::spawn(async move {
-        let result = request.await.map(into_outcome).map_err(|e| e.to_string());
-        let _ = tx
-            .send(AppEvent::CommandResult { tab, label, result })
-            .await;
+        let result = request.await.map(into_outcome).map_err(RequestError::from);
+        let _ = tx.send(AppEvent::CommandResult { label, result }).await;
     });
 }

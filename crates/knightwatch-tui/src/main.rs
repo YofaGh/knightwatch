@@ -1,18 +1,23 @@
+mod actions;
 mod app;
+mod attention;
 mod commands;
 mod confirm;
 mod connect;
+mod data;
 mod events;
+mod help;
 mod login;
-mod poll_panel;
+mod pages;
 mod pollers;
-mod process_widgets;
-mod tabs;
-mod ui;
-mod ui_helpers;
 mod utils;
+mod widgets;
+
+#[cfg(test)]
+mod test_fixtures;
 
 use crossterm::{
+    cursor::Show,
     event::{DisableMouseCapture, EnableMouseCapture},
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
@@ -41,14 +46,18 @@ async fn main() -> io::Result<()> {
     }
 
     enable_raw_mode()?;
-    enable_raw_mode()?;
 
     // Make sure a panic anywhere (main loop or a spawned task) doesn't leave
     // the user's terminal stuck in raw mode / the alternate screen.
     let original_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic_info| {
         let _ = disable_raw_mode();
-        let _ = execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture);
+        let _ = execute!(
+            io::stdout(),
+            LeaveAlternateScreen,
+            DisableMouseCapture,
+            Show
+        );
         original_hook(panic_info);
     }));
 
@@ -69,7 +78,7 @@ async fn main() -> io::Result<()> {
 
     let token = std::env::var("KW_TOKEN").ok();
     let initial_url =
-        std::env::var("KW_URL").unwrap_or_else(|_| "http://localhost:8083".to_string());
+        std::env::var("KW_URL").unwrap_or_else(|_| "http://127.0.0.1:8083".to_string());
     let mut connect_state = connect::ConnectState::new(initial_url);
 
     // Pre-connect screen: shown before `App` exists (it can't exist yet —
@@ -77,10 +86,14 @@ async fn main() -> io::Result<()> {
     // plain synchronous poll/draw loop, not the `AppEvent`-driven one,
     // since there's nothing else to drive yet.
     let (api, info) = loop {
-        terminal.draw(|frame| {
-            let area = frame.area();
-            connect_state.render(frame, area);
-        })?;
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                connect_state.render(frame, area);
+            })
+            .inspect_err(|_| {
+                let _ = restore_terminal();
+            })?;
 
         if !crossterm::event::poll(std::time::Duration::from_millis(100))? {
             continue;
@@ -95,42 +108,59 @@ async fn main() -> io::Result<()> {
             connect::ConnectOutcome::Submit(url) => {
                 // Redraw immediately so "connecting…" shows before we
                 // block this task on the request below.
-                terminal.draw(|frame| {
-                    let area = frame.area();
-                    connect_state.render(frame, area);
-                })?;
+                terminal
+                    .draw(|frame| {
+                        let area = frame.area();
+                        connect_state.render(frame, area);
+                    })
+                    .inspect_err(|_| {
+                        let _ = restore_terminal();
+                    })?;
 
                 let api = std::sync::Arc::new(kw_clients::ApiClient::new(&url, token.clone()));
-                match api.info().await {
+                // shortcut: Ctrl+C waits for this, at most 10 s; race it with input if that annoys anyone.
+                match connect::fetch_info(&api, connect::CONNECT_TIMEOUT).await {
                     Ok(info) => break (api, info),
-                    Err(e) => connect_state.fail(format!("failed to connect: {e}")),
+                    Err(message) => connect_state.fail(message),
                 }
             }
             connect::ConnectOutcome::None => {}
         }
     };
 
-    // Single channel, single event enum, one receiver in the main loop.
-    // Every producer below just sends into a clone of `tx`.
+    let mut app = app::App::new(info, picker);
+    // A token from the environment counts as signed in, unless the server demands a sign-in
+    // screen first; a later 401 then leads to sign-in.
+    app.authenticated = token.is_some() && !app.store.info.auth_enabled;
+
+    // Single channel, single event enum, one receiver in the main loop. Our
+    // own sender stays alive for `execute`, so the loop only ends on quit.
     let (tx, mut rx) = tokio::sync::mpsc::channel(32);
-
-    let mut app = app::App::new(picker, api, info, tx.clone());
-
-    // Drop our own sender. If we didn't, `rx.recv()` would never return
-    // `None` even after every spawned task above exits, since a sender
-    // would always still technically be alive — that's the classic
-    // "channel never closes, loop spins forever" bug.
-    drop(tx);
+    pollers::spawn_all(
+        &app.store.info,
+        &app.store.controls,
+        &app.wanted,
+        app.top.clone(),
+        app.events_query.clone(),
+        api.clone(),
+        tx.clone(),
+    );
 
     // Draw once immediately so there's something on screen before the
     // first event arrives.
-    terminal.draw(|frame| ui::render(frame, &mut app))?;
+    terminal.draw(|frame| app.render(frame)).inspect_err(|_| {
+        let _ = restore_terminal();
+    })?;
 
     while let Some(event) = rx.recv().await {
-        app.handle_app_event(event);
+        for action in app.handle_app_event(event) {
+            actions::execute(action, &api, &tx);
+        }
 
         if app.dirty {
-            terminal.draw(|frame| ui::render(frame, &mut app))?;
+            terminal.draw(|frame| app.render(frame)).inspect_err(|_| {
+                let _ = restore_terminal();
+            })?;
             app.dirty = false;
         }
 
