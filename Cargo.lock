@@ -2664,7 +2664,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "knightwatch"
-version = "1.0.25"
+version = "2.0.0"
 dependencies = [
  "axum",
  "axum-extra",
@@ -2708,7 +2708,7 @@ dependencies = [
 
 [[package]]
 name = "knightwatch-cli"
-version = "1.0.4"
+version = "2.0.0"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -2725,7 +2725,7 @@ dependencies = [
 
 [[package]]
 name = "knightwatch-tui"
-version = "1.0.1"
+version = "2.0.0"
 dependencies = [
  "base64 0.22.1",
  "crossterm",
