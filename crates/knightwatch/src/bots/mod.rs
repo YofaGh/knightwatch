@@ -3,3 +3,4 @@ pub mod actions;
 #[path = "actions_tests.rs"]
 pub mod actions_tests;
 pub mod slack;
+pub mod telegram;

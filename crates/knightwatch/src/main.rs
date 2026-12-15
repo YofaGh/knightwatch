@@ -12,7 +12,6 @@ mod socket;
 mod sse;
 mod system_resources;
 mod systemd;
-mod telegram_bot;
 mod types;
 mod utils;
 mod webhook;
@@ -80,7 +79,7 @@ async fn main() -> Result<(), errors::Error> {
     // requires a bot token from BotFather, saved to the persistent config
     // with `config set telegram-token`
     // returns a handle used to shut the bot down, if the bot is enabled
-    let tg_bot = telegram_bot::init_bot(cancel_token.clone());
+    let tg_bot = bots::telegram::init_bot(cancel_token.clone());
 
     // start the slack bot
     //

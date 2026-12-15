@@ -8,7 +8,7 @@
 )]
 
 use super::{PollButton, pause_resume_button};
-use crate::telegram_bot::{keyboards::subsystem_polling_keyboard, models::Subsystem};
+use crate::bots::telegram::{keyboards::subsystem_polling_keyboard, models::Subsystem};
 
 const ALL: [Subsystem; 5] = [
     Subsystem::ProcessTracker,
