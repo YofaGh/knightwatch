@@ -2789,6 +2789,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kw-update"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kw-utils"
 version = "1.0.20"
 dependencies = [

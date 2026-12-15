@@ -6,7 +6,8 @@ members = [
     "crates/kw-types",
     "crates/kw-utils",
     "crates/kw-clients",
-    "crates/kw-systemd-helper"
+    "crates/kw-systemd-helper",
+    "crates/kw-update"
 ]
 default-members = ["crates/knightwatch"]
 resolver = "2"
