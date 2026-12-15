@@ -1,4 +1,5 @@
 #![allow(
+    clippy::assert_is_empty,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -8,12 +9,12 @@
 )]
 
 use std::time::Duration;
+use tokio::io::AsyncWriteExt;
 
 use kw_types::socket::{
     AuthFailedReason, Frame, SocketAction, SocketCommand, SocketCommandResponse, SocketMessage,
     SocketQuery, SocketQueryResponse,
 };
-use tokio::io::AsyncWriteExt;
 
 use super::framing::{MAX_FRAME_LEN, receive_message, send_message};
 use crate::errors::Error;

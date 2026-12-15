@@ -93,7 +93,7 @@ fn now_rfc3339_first_ten_chars_are_the_utc_date() {
     let before = Utc::now().date_naive().to_string();
     let s = now_rfc3339();
     let after = Utc::now().date_naive().to_string();
-    let date = &s[..10];
+    let date = s.get(..10).unwrap();
     // Either date is fine if midnight passed during the test.
     assert!(
         date == before || date == after,
@@ -167,7 +167,7 @@ fn get_version_works_in_a_const_context() {
 #[test]
 fn get_version_looks_like_major_minor_patch() {
     let v = get_version();
-    assert!(!v.is_empty());
+    assert_ne!(v, "");
     assert_eq!(v, v.trim());
     let core = v.split(['-', '+']).next().unwrap();
     let parts: Vec<&str> = core.split('.').collect();
@@ -215,8 +215,8 @@ async fn get_listener_is_nonblocking_so_accept_just_waits() {
 async fn get_listener_fails_when_the_address_is_in_use() {
     let first = get_listener("127.0.0.1:0").unwrap();
     let taken = first.local_addr().unwrap().to_string();
-    let err = get_listener(&taken).err().expect("second bind should fail");
-    assert!(!err.to_string().is_empty());
+    let err = get_listener(&taken).expect_err("second bind should fail");
+    assert_ne!(err.to_string(), "");
 }
 
 #[tokio::test]

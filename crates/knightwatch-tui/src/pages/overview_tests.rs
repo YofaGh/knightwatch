@@ -7,22 +7,26 @@
     clippy::indexing_slicing
 )]
 
+use crossterm::event::KeyCode;
+use serde_json::json;
 use std::time::{Duration, SystemTime};
 
-use crossterm::event::KeyCode;
 use kw_types::{
     docker::{ContainerHealth as H, ContainerStatus as S},
     event::{EventSource, StoredEvent},
     process::ProcessState,
     systemd::{SystemdSnapshot, UnitActiveState as U},
 };
-use serde_json::json;
 
 use super::*;
-use crate::test_fixtures::{
-    alarms_clear, container, draw, info_all_off, info_all_on, key, snapshot, store_with, tree, unit,
+use crate::{
+    attention::Target,
+    data::Store,
+    test_fixtures::{
+        alarms_clear, container, draw, info_all_off, info_all_on, key, snapshot, store_with, tree,
+        unit,
+    },
 };
-use crate::{attention::Target, data::Store};
 
 fn systemd(units: Vec<kw_types::systemd::UnitSnapshot>) -> SystemdSnapshot {
     SystemdSnapshot {

@@ -1,17 +1,18 @@
 #![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::float_cmp,
     clippy::arithmetic_side_effects,
-    clippy::indexing_slicing
+    clippy::expect_used,
+    clippy::float_cmp,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unwrap_used,
+    clippy::match_same_arms,
+    clippy::missing_const_for_fn,
+    clippy::semicolon_if_nothing_returned
 )]
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, from_value, json};
-use std::collections::BTreeSet;
-use std::fmt::Debug;
-use std::time::Duration;
+use std::{collections::BTreeSet, fmt::Debug, time::Duration};
 
 use kw_types::socket::*;
 use kw_types::{Info, docker, event, history, polling, process, resources, screen, systemd};

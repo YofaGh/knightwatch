@@ -13,14 +13,14 @@
 //! config-free paths are here.
 
 use std::time::Duration;
-
-use kw_types::socket::{AuthFailedReason, Frame, SocketAction, SocketMessage};
 use tokio::{
     net::{TcpListener, TcpStream},
     sync::mpsc,
     time::timeout,
 };
 use tokio_util::sync::CancellationToken;
+
+use kw_types::socket::{AuthFailedReason, Frame, SocketAction, SocketMessage};
 
 use super::{ChannelReceivers, ClientManager};
 use crate::{

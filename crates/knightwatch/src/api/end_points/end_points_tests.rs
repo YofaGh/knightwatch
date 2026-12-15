@@ -8,6 +8,7 @@
 )]
 
 use axum::{Extension, http::StatusCode, response::Json};
+
 use kw_types::api::{SetPollIntervalRequest, SetThresholdsRequest};
 
 use crate::config::DisplayUser;

@@ -7,8 +7,9 @@
     clippy::indexing_slicing
 )]
 
-use kw_types::socket::{SocketAction, SocketCommand, SocketMessage, SocketQuery};
 use serde_json::{Value, json};
+
+use kw_types::socket::{SocketAction, SocketCommand, SocketMessage, SocketQuery};
 
 use super::{
     client_manager::{access_check, shutdown_reply},

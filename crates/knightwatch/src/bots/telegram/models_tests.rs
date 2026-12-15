@@ -1,4 +1,5 @@
 #![allow(
+    clippy::assert_is_empty,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -44,9 +45,7 @@ fn sorted(ids: Vec<ChatId>) -> Vec<i64> {
 }
 
 fn sig(name: &str) -> ProcessSignal {
-    ProcessSignal::try_from(name)
-        .ok()
-        .expect("known process signal")
+    ProcessSignal::try_from(name).expect("known process signal")
 }
 
 fn service_actions() -> [ServiceAction; 4] {
@@ -457,26 +456,27 @@ fn accepting_decoders(text: &str) -> [bool; 4] {
 fn each_encoded_action_is_accepted_by_exactly_its_own_decoder() {
     // `handle_callback_query` tries the decoders in order, so a prefix clash
     // would send a button to the wrong handler.
-    let mut cases: Vec<(String, usize)> = Vec::new();
-    cases.push((ProcessCallbackAction::Track { pid: 1 }.encode(), 0));
-    cases.push((ProcessCallbackAction::Untrack { pid: 1 }.encode(), 0));
-    cases.push((ProcessCallbackAction::KillTree { pid: 1 }.encode(), 0));
-    cases.push((
-        ProcessCallbackAction::Signal {
-            pid: 1,
-            signal: sig("kill"),
-        }
-        .encode(),
-        0,
-    ));
-    cases.push((
-        SystemResourcesCallbackAction::SetThresholds(thresholds(1.0, 2.0, 3.0, 4.0)).encode(),
-        1,
-    ));
-    cases.push((
-        SystemResourcesCallbackAction::SetRefreshMask(mask_from_bits(5)).encode(),
-        1,
-    ));
+    let mut cases: Vec<(String, usize)> = vec![
+        (ProcessCallbackAction::Track { pid: 1 }.encode(), 0),
+        (ProcessCallbackAction::Untrack { pid: 1 }.encode(), 0),
+        (ProcessCallbackAction::KillTree { pid: 1 }.encode(), 0),
+        (
+            ProcessCallbackAction::Signal {
+                pid: 1,
+                signal: sig("kill"),
+            }
+            .encode(),
+            0,
+        ),
+        (
+            SystemResourcesCallbackAction::SetThresholds(thresholds(1.0, 2.0, 3.0, 4.0)).encode(),
+            1,
+        ),
+        (
+            SystemResourcesCallbackAction::SetRefreshMask(mask_from_bits(5)).encode(),
+            1,
+        ),
+    ];
     for action in service_actions() {
         cases.push((
             SystemdCallbackAction::Control {

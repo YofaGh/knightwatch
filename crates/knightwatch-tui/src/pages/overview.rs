@@ -1,7 +1,4 @@
-use std::time::SystemTime;
-
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use kw_utils::{format_bytes, format_time};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -9,6 +6,9 @@ use ratatui::{
     text::{Line, Span},
     widgets::{List, ListItem, ListState, Paragraph, Row, Table},
 };
+use std::time::SystemTime;
+
+use kw_utils::{format_bytes, format_time};
 
 use super::{Ctx, Hint, Outcome, Page};
 use crate::{

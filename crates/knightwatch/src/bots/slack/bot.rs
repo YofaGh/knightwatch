@@ -1,6 +1,5 @@
-use std::sync::Arc;
-
 use slack_morphism::{errors::SlackClientError, prelude::*};
+use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 use super::{
@@ -60,7 +59,7 @@ pub fn init_slack_bot(cancel: CancellationToken) -> Option<SlackBot> {
         .with_interaction_events(on_interaction);
     let env = Arc::new(
         SlackClientEventsListenerEnvironment::new(client.clone())
-            .with_error_handler(on_error)
+            .with_error_handler(|err, c, s| on_error(&*err, c, s))
             .with_user_state(Deps {
                 bot_token: bot_token.clone(),
                 state: state.clone(),
@@ -321,7 +320,7 @@ async fn respond(
 }
 
 fn on_error(
-    err: Box<dyn std::error::Error + Send + Sync>,
+    err: &(dyn std::error::Error + Send + Sync),
     _client: Arc<SlackHyperClient>,
     _states: SlackClientEventsUserState,
 ) -> HttpStatusCode {

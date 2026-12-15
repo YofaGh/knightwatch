@@ -1,4 +1,5 @@
 #![allow(
+    clippy::assert_is_empty,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -753,8 +754,8 @@ fn get_config_panics_before_init() {
 #[test]
 fn session_timeouts_default_values() {
     let (idle, ttl) = parse(&[]).session_timeouts();
-    assert_eq!(idle, Duration::from_secs(30 * 60));
-    assert_eq!(ttl, Duration::from_secs(12 * 3600));
+    assert_eq!(idle, Duration::from_mins(30));
+    assert_eq!(ttl, Duration::from_hours(12));
 }
 
 #[test]
@@ -789,7 +790,7 @@ fn session_timeouts_zero_means_unlimited() {
 fn session_timeouts_zero_applies_to_each_value_separately() {
     let (idle, ttl) = parse(&["--session-idle-timeout-mins", "0"]).session_timeouts();
     assert_eq!(idle, Duration::MAX);
-    assert_eq!(ttl, Duration::from_secs(12 * 3600));
+    assert_eq!(ttl, Duration::from_hours(12));
 }
 
 // huge values saturate instead of overflowing.
@@ -803,7 +804,7 @@ fn session_timeouts_huge_values_should_not_overflow() {
         &huge,
     ])
     .session_timeouts();
-    let hundred_years = Duration::from_secs(100 * 365 * 24 * 3600);
+    let hundred_years = Duration::from_hours(876_000);
     assert!(idle > hundred_years, "{idle:?}");
     assert!(ttl > hundred_years, "{ttl:?}");
 }

@@ -9,9 +9,8 @@ mod systemd;
 #[cfg(test)]
 pub use auth::auth_reply;
 
-use std::sync::Arc;
-
 use slack_morphism::{errors::SlackClientError, prelude::*};
+use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 use super::{
@@ -59,6 +58,8 @@ fn failed_text(err: &dyn std::fmt::Display) -> String {
 }
 
 /// The knightwatch user linked to this Slack user; mutating actions need one, as in Telegram.
+// the Err is the reply itself and is returned once per request, so boxing buys nothing
+#[allow(clippy::result_large_err)]
 pub fn require_user(
     user_id: &SlackUserId,
 ) -> std::result::Result<DisplayUser, SlackMessageContent> {

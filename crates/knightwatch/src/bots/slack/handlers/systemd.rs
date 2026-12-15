@@ -29,17 +29,19 @@ pub async fn handle_systemd_failed() -> SlackMessageContent {
 }
 
 pub async fn handle_systemd_unit_lookup(unit_name: String) -> SlackMessageContent {
-    match systemd::get_unit(unit_name.clone()).await {
-        Some(u) => {
+    systemd::get_unit(unit_name.clone()).await.map_or_else(
+        || {
+            reply(&format!(
+                "❓ Unit `{}` not found.",
+                escape_mrkdwn(&unit_name)
+            ))
+        },
+        |u| {
             let mut blocks = vec![section(&SlackDisplay(&u).to_string())];
             blocks.extend(unit_control_actions(&unit_name));
             reply_blocks(&unit_name, blocks)
-        }
-        None => reply(&format!(
-            "❓ Unit `{}` not found.",
-            escape_mrkdwn(&unit_name)
-        )),
-    }
+        },
+    )
 }
 
 pub async fn handle_systemd_action(

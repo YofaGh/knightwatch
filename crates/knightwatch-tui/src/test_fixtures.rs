@@ -2,6 +2,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::{Frame, Terminal, backend::TestBackend, buffer::Cell};
+use serde_json::json;
+
 use kw_types::{
     Info,
     docker::{ContainerHealth, ContainerSnapshot, ContainerStats, ContainerStatus},
@@ -9,8 +12,6 @@ use kw_types::{
     resources::{AlarmSnapshot, SystemSnapshot},
     systemd::{UnitActiveState, UnitLoadState, UnitSnapshot, UnitType},
 };
-use ratatui::{Frame, Terminal, backend::TestBackend, buffer::Cell};
-use serde_json::json;
 
 use crate::data::{Controls, Store};
 

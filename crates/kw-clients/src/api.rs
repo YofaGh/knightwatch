@@ -176,10 +176,19 @@ impl ApiClient {
     // ── SSE ───────────────────────────────────────────────────────────
 
     /// Streams all events. Set `ticks` to also receive tick events.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the request fails or the server answers with an error status.
     pub async fn sse_all(&self, ticks: bool) -> Result<impl Stream<Item = Result<EventPayload>>> {
         self.sse("/sse", ticks).await
     }
 
+    /// Streams screen capture events. Set `ticks` to also receive tick events.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the request fails or the server answers with an error status.
     pub async fn sse_screen_capture(
         &self,
         ticks: bool,
@@ -187,6 +196,11 @@ impl ApiClient {
         self.sse("/sse/screen-capture", ticks).await
     }
 
+    /// Streams process tracker events. Set `ticks` to also receive tick events.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the request fails or the server answers with an error status.
     pub async fn sse_process_tracker(
         &self,
         ticks: bool,
@@ -194,6 +208,11 @@ impl ApiClient {
         self.sse("/sse/process-tracker", ticks).await
     }
 
+    /// Streams system resources events. Set `ticks` to also receive tick events.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the request fails or the server answers with an error status.
     pub async fn sse_system_resources(
         &self,
         ticks: bool,
@@ -201,6 +220,11 @@ impl ApiClient {
         self.sse("/sse/system-resources", ticks).await
     }
 
+    /// Streams systemd events. Set `ticks` to also receive tick events.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the request fails or the server answers with an error status.
     pub async fn sse_systemd(
         &self,
         ticks: bool,
@@ -208,6 +232,11 @@ impl ApiClient {
         self.sse("/sse/systemd", ticks).await
     }
 
+    /// Streams Docker tracker events. Set `ticks` to also receive tick events.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the request fails or the server answers with an error status.
     pub async fn sse_docker_tracker(
         &self,
         ticks: bool,

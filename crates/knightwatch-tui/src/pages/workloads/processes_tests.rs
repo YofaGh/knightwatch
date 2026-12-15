@@ -1,4 +1,5 @@
 #![allow(
+    clippy::assert_is_empty,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -7,13 +8,16 @@
     clippy::indexing_slicing
 )]
 
+use crossterm::event::{Event, KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use ratatui_image::picker::Picker;
 use std::sync::atomic::Ordering;
 
-use crossterm::event::{Event, KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use kw_types::process::{FDType, FileDescriptorInfo, IOStats};
-use ratatui_image::picker::Picker;
 
-use super::*;
+use super::{
+    super::{Kind, WorkloadsPage},
+    *,
+};
 use crate::{
     app::App,
     attention::Target,
@@ -22,8 +26,6 @@ use crate::{
     pages::{Ctx, Hint, Outcome, Page, PageId},
     test_fixtures::{draw, info_all_on, key, store_with, tree},
 };
-
-use super::super::{Kind, WorkloadsPage};
 
 fn proc(pid: u32, name: &str, state: ProcessState) -> ProcessSnapshot {
     ProcessSnapshot {

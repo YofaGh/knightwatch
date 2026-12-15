@@ -1,4 +1,5 @@
 #![allow(
+    clippy::assert_is_empty,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -10,8 +11,9 @@
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use kw_types::docker::{ContainerHealth as H, ContainerStatus as S};
 use ratatui_image::picker::Picker;
+
+use kw_types::docker::{ContainerHealth as H, ContainerStatus as S};
 
 use super::*;
 use crate::{

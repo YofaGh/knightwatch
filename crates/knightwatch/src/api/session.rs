@@ -83,7 +83,7 @@ impl Sessions {
         self.inner.insert(session.token.clone(), session);
     }
 
-    /// The only read path auth should use — touches last_seen, evicts if expired.
+    /// The only read path auth should use — touches `last_seen`, evicts if expired.
     pub fn get_valid(&mut self, token: &str, idle: Duration, ttl: Duration) -> Option<&Session> {
         if self.inner.get(token)?.is_expired(idle, ttl) {
             self.inner.remove(token);

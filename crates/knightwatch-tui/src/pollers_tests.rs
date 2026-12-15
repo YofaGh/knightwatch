@@ -7,9 +7,10 @@
     clippy::indexing_slicing
 )]
 
-use super::*;
 use std::sync::atomic::AtomicUsize;
 use tokio::sync::mpsc;
+
+use super::*;
 
 const SETTLE: Duration = Duration::from_millis(450);
 

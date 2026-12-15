@@ -3,13 +3,15 @@ use teloxide::{
     types::{ParseMode, ReplyMarkup},
 };
 
-use super::super::{
-    display::TelegramDisplay,
-    keyboards::{cancel_keyboard, systemd_keyboard, unit_control_keyboard},
-    models::{ChatState, State, SystemdCallbackAction},
-    utils::escape_mdv2,
+use super::{
+    super::{
+        display::TelegramDisplay,
+        keyboards::{cancel_keyboard, systemd_keyboard, unit_control_keyboard},
+        models::{ChatState, State, SystemdCallbackAction},
+        utils::escape_mdv2,
+    },
+    auth::send_auth_first_message,
 };
-use super::auth::send_auth_first_message;
 use crate::{prelude::*, systemd};
 
 pub async fn handle_systemd_menu(bot: Bot, msg: Message, state: State) -> Result<()> {

@@ -1,13 +1,6 @@
 //! Events: the server's history, newest first, with older pages loaded as you
 //! scroll. Browse only.
-use std::{
-    collections::{HashSet, hash_map::DefaultHasher},
-    hash::{Hash, Hasher},
-    sync::{Arc, Mutex, PoisonError},
-};
-
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use kw_types::event::{EventSource, StoredEvent};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -15,6 +8,13 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
+use std::{
+    collections::{HashSet, hash_map::DefaultHasher},
+    hash::{Hash, Hasher},
+    sync::{Arc, Mutex, PoisonError},
+};
+
+use kw_types::event::{EventSource, StoredEvent};
 
 use super::{Ctx, Hint, Outcome, Page};
 use crate::{

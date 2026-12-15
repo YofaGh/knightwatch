@@ -1,18 +1,6 @@
 //! Containers, services and processes: one list at a time, with a panel for the
 //! highlighted item.
-use std::{
-    borrow::Cow,
-    sync::{Arc, Mutex, PoisonError},
-};
-
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use kw_types::{
-    Info,
-    docker::ContainerSnapshot,
-    process::{ProcessSnapshot, ProcessesSortKey},
-    systemd::UnitSnapshot,
-};
-use kw_utils::conv::usize_to_u16_saturating;
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -20,6 +8,18 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
+use std::{
+    borrow::Cow,
+    sync::{Arc, Mutex, PoisonError},
+};
+
+use kw_types::{
+    Info,
+    docker::ContainerSnapshot,
+    process::{ProcessSnapshot, ProcessesSortKey},
+    systemd::UnitSnapshot,
+};
+use kw_utils::conv::usize_to_u16_saturating;
 
 use super::{Ctx, Hint, Outcome, Page};
 use crate::{

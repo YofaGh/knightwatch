@@ -1,12 +1,13 @@
-use kw_types::systemd::{
-    ServiceAction, SystemdSnapshot, UnitActiveState, UnitLoadState, UnitSnapshot, UnitType,
-};
-use kw_utils::{conv::u64_to_f64_lossy, format_bytes};
 use ratatui::{
     layout::Constraint,
     style::{Color, Style},
     text::{Line, Span},
 };
+
+use kw_types::systemd::{
+    ServiceAction, SystemdSnapshot, UnitActiveState, UnitLoadState, UnitSnapshot, UnitType,
+};
+use kw_utils::{conv::u64_to_f64_lossy, format_bytes};
 
 use super::containers::{field, text};
 use crate::{

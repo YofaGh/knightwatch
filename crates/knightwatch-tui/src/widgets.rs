@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -7,6 +5,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, Borders, Cell, Padding, Paragraph, Row, Table, Wrap},
 };
+use std::time::Duration;
 
 use kw_types::event::{EventSource, StoredEvent};
 use kw_utils::conv;

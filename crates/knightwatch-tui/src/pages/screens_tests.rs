@@ -1,4 +1,5 @@
 #![allow(
+    clippy::assert_is_empty,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -7,9 +8,8 @@
     clippy::indexing_slicing
 )]
 
-use std::sync::atomic::Ordering;
-
 use crossterm::event::{KeyCode, KeyModifiers, MouseEvent};
+use std::sync::atomic::Ordering;
 
 use super::*;
 use crate::{

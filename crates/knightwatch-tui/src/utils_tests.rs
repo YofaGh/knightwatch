@@ -7,8 +7,9 @@
     clippy::indexing_slicing
 )]
 
-use super::*;
 use std::time::{Duration, UNIX_EPOCH};
+
+use super::*;
 
 fn at(secs: u64) -> String {
     iso_utc(UNIX_EPOCH + Duration::from_secs(secs))

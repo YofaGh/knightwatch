@@ -2,6 +2,10 @@ use std::process::Child;
 
 use crate::prelude::{info, warn};
 
+// debug builds serve the dashboard from Vite, so the crate is only used in release
+#[cfg(debug_assertions)]
+use rust_embed as _;
+
 #[cfg(not(debug_assertions))]
 #[derive(rust_embed::Embed)]
 #[folder = "$CARGO_WORKSPACE_DIR/dashboard/dist/"]

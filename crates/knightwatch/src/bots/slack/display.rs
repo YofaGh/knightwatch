@@ -188,8 +188,7 @@ impl std::fmt::Display for SlackDisplay<'_, crate::system_resources::SystemSnaps
                 if let (Some(used), Some(total)) = (gpu.vram_used_bytes, gpu.vram_total_bytes) {
                     let pct_str = gpu
                         .vram_used_percent
-                        .map(|p| format!(" (`{p:.1}%`)"))
-                        .unwrap_or_default();
+                        .map_or_default(|p| format!(" (`{p:.1}%`)"));
                     writeln!(
                         f,
                         "   ├ VRAM: `{used}` / `{total}`{pct_str}",
@@ -261,8 +260,7 @@ impl std::fmt::Display for SlackDisplay<'_, crate::system_resources::SystemSnaps
                     .map_or_else(|| "`n/a`".into(), |v| format!("`{v:.1}°C`"));
                 let crit_str = t
                     .temperature_critical_celsius
-                    .map(|v| format!(" (crit `{v:.1}°C`)"))
-                    .unwrap_or_default();
+                    .map_or_default(|v| format!(" (crit `{v:.1}°C`)"));
                 writeln!(
                     f,
                     "{connector} `{label}`: {temp}{crit}",

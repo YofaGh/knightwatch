@@ -1,3 +1,11 @@
+#![allow(
+    clippy::indexing_slicing,
+    clippy::expect_used,
+    clippy::missing_const_for_fn,
+    clippy::panic,
+    clippy::unwrap_used
+)]
+
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, from_value, json};
 

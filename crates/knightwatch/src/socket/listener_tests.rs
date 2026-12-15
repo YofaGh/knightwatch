@@ -8,13 +8,13 @@
 )]
 
 use std::time::Duration;
-
-use kw_types::socket::{Frame, SocketAction, SocketMessage};
 use tokio::{
     net::{TcpListener, TcpStream},
     task::JoinHandle,
     time::timeout,
 };
+
+use kw_types::socket::{Frame, SocketAction, SocketMessage};
 
 use super::handle_client;
 use crate::{

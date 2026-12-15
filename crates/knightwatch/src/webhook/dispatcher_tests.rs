@@ -4,7 +4,8 @@
     clippy::panic,
     clippy::float_cmp,
     clippy::arithmetic_side_effects,
-    clippy::indexing_slicing
+    clippy::indexing_slicing,
+    clippy::collection_is_never_read
 )]
 
 use reqwest::Client;

@@ -1,10 +1,12 @@
 #![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::float_cmp,
     clippy::arithmetic_side_effects,
-    clippy::indexing_slicing
+    clippy::expect_used,
+    clippy::float_cmp,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unwrap_used,
+    clippy::as_conversions,
+    clippy::missing_const_for_fn
 )]
 
 use std::{future::Future, time::Duration};

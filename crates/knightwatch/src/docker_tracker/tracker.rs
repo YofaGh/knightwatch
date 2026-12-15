@@ -99,7 +99,7 @@ impl<S: DockerSource + Clone + 'static> DockerTracker<S> {
                     self.handle_query(query);
                 }
                 Some(command) = command_rx.recv() => {
-                    self.handle_command(command).await;
+                    self.handle_command(command);
                 }
                 Some((id, name)) = oom_rx.recv() => {
                     warn!(id, name, "container OOM-killed");
@@ -325,7 +325,7 @@ impl<S: DockerSource + Clone + 'static> DockerTracker<S> {
     // Commands
     // -------------------------------------------------------------------------
 
-    async fn handle_command(&mut self, command: DockerTrackerCommand) {
+    fn handle_command(&mut self, command: DockerTrackerCommand) {
         match command {
             DockerTrackerCommand::StopContainer {
                 user,

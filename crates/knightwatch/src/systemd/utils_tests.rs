@@ -7,14 +7,19 @@
     clippy::indexing_slicing
 )]
 
-use std::cell::Cell;
-use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::Duration;
-
-use tokio::sync::oneshot;
-use tokio::time::{sleep, timeout};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+use tokio::{
+    sync::oneshot,
+    time::{sleep, timeout},
+};
 
 use super::utils::block_on_local;
 
@@ -111,7 +116,7 @@ async fn accepts_a_future_that_is_not_send() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn accepts_a_future_that_borrows_local_data() {
     let got = on_worker(|| {
-        let values = vec![1, 2, 3, 4];
+        let values = [1, 2, 3, 4];
         block_on_local(async { values.iter().sum::<i32>() })
     })
     .await;
@@ -200,7 +205,7 @@ async fn a_panic_inside_the_future_reaches_the_calling_task() {
 }
 
 #[tokio::test]
-#[should_panic]
+#[should_panic(expected = "can call blocking only when running on the multi-threaded runtime")]
 async fn panics_on_a_current_thread_runtime() {
     // Pinned: it needs the multi-thread runtime. The default `#[tokio::main]` is
     // multi-thread, so this only matters for tests and custom runtimes.
@@ -208,7 +213,7 @@ async fn panics_on_a_current_thread_runtime() {
 }
 
 #[test]
-#[should_panic]
+#[should_panic(expected = "must be called from the context of a Tokio 1.x runtime")]
 fn panics_outside_any_runtime() {
     let _ = block_on_local(async { 1 });
 }

@@ -96,10 +96,7 @@ impl ResourceSource for SysinfoSource {
         let usage_percent = self.sys.global_cpu_usage();
         let cores = cpus.iter().map(Into::into).collect();
         let frequency_mhz = cpus.first().map_or(0, sysinfo::Cpu::frequency);
-        let brand = cpus
-            .first()
-            .map(|c| c.brand().to_string())
-            .unwrap_or_default();
+        let brand = cpus.first().map_or_default(|c| c.brand().to_string());
         CpuSnapshot {
             usage_percent,
             cores,

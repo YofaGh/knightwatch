@@ -3,15 +3,17 @@ use teloxide::{
     types::{InlineKeyboardButton, InlineKeyboardMarkup, ParseMode, ReplyMarkup},
 };
 
-use super::super::{
-    display::TelegramDisplay,
-    keyboards::{
-        main_keyboard, top_process_keyboard, top_processes_keyboard, tracked_process_keyboard,
+use super::{
+    super::{
+        display::TelegramDisplay,
+        keyboards::{
+            main_keyboard, top_process_keyboard, top_processes_keyboard, tracked_process_keyboard,
+        },
+        models::{ProcessCallbackAction, State},
+        utils::escape_mdv2,
     },
-    models::{ProcessCallbackAction, State},
-    utils::escape_mdv2,
+    auth::send_auth_first_message,
 };
-use super::auth::send_auth_first_message;
 use crate::{prelude::*, process_tracker};
 
 pub async fn handle_process(bot: Bot, msg: Message, state: State) -> Result<()> {

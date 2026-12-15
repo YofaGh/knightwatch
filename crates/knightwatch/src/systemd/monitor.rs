@@ -116,18 +116,13 @@ impl<S: UnitSource> SystemdMonitor<S> {
                 let _ = response.send(unit);
             }
             SystemdQuery::ByActiveState { state, response } => {
-                let units = self
-                    .state
-                    .snapshot
-                    .as_ref()
-                    .map(|s| {
-                        s.units
-                            .iter()
-                            .filter(|u| u.active_state == state)
-                            .cloned()
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let units = self.state.snapshot.as_ref().map_or_default(|s| {
+                    s.units
+                        .iter()
+                        .filter(|u| u.active_state == state)
+                        .cloned()
+                        .collect()
+                });
                 let _ = response.send(units);
             }
             SystemdQuery::PollStatus { response } => {
@@ -342,7 +337,7 @@ impl<S: UnitSource> SystemdMonitor<S> {
                 load_state,
                 active_state,
                 sub_state: raw.4.clone(),
-                description: raw.1.clone(),
+                description: raw.1,
                 main_pid,
                 memory_bytes,
                 cpu_usage_ns,

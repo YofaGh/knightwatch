@@ -7,14 +7,13 @@
     clippy::indexing_slicing
 )]
 
+use futures::{SinkExt, StreamExt};
 use std::{
     io,
     pin::Pin,
     task::{Context, Poll, Waker},
     time::Duration,
 };
-
-use futures::{SinkExt, StreamExt};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream, ReadBuf},
     net::{TcpListener, TcpStream},

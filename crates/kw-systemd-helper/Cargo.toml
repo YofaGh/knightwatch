@@ -11,7 +11,8 @@ license.workspace = true
 name = "kw-systemd-helper"
 path = "src/main.rs"
 
-[dependencies]
+# Only the Unix build has the real helper (`#[cfg(unix)] mod imp`); elsewhere main just exits.
+[target.'cfg(unix)'.dependencies]
 anyhow = "1.0.100"
 clap = { workspace = true }
 futures = { workspace = true }

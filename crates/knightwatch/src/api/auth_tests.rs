@@ -7,6 +7,12 @@
     clippy::indexing_slicing
 )]
 
+use axum::{
+    Router,
+    middleware::from_fn,
+    routing::{get, post},
+};
+use clap::Parser;
 use std::{
     net::SocketAddr,
     sync::{
@@ -15,13 +21,6 @@ use std::{
     },
     time::Duration,
 };
-
-use axum::{
-    Router,
-    middleware::from_fn,
-    routing::{get, post},
-};
-use clap::Parser;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -134,10 +133,10 @@ fn logout_router() -> Router {
 }
 
 fn config(args: &[&str]) -> AppConfig {
-    let mut argv = vec!["knightwatch"];
-    argv.extend_from_slice(args);
+    let mut cli = vec!["knightwatch"];
+    cli.extend_from_slice(args);
     AppConfig {
-        args: CliArgs::try_parse_from(argv).expect("the test arguments should parse"),
+        args: CliArgs::try_parse_from(cli).expect("the test arguments should parse"),
         persistent: PersistentConfig::default(),
     }
 }

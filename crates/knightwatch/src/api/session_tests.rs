@@ -7,8 +7,9 @@
     clippy::indexing_slicing
 )]
 
-use super::*;
 use std::time::{Duration, Instant};
+
+use super::*;
 
 const IDLE: Duration = Duration::from_secs(30);
 const TTL: Duration = Duration::from_secs(60);

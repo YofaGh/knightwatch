@@ -41,7 +41,6 @@ use super::{
     },
     middleware::auth_middleware,
 };
-
 use crate::sse::handlers::{
     sse_stream, sse_stream_docker, sse_stream_process, sse_stream_screen,
     sse_stream_system_resources, sse_stream_systemd,

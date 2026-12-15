@@ -1,4 +1,5 @@
 #![allow(
+    clippy::assert_is_empty,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -7,11 +8,11 @@
     clippy::indexing_slicing
 )]
 
+use bollard::models::{EventActor, EventMessage};
 use futures::future::BoxFuture;
 use std::time::Duration;
 use tokio::sync::oneshot;
 
-use bollard::models::{EventActor, EventMessage};
 use kw_types::{
     docker::{ContainerHealth, ContainerStats},
     event::EventPayload,
@@ -58,16 +59,16 @@ impl Fake {
 }
 
 impl DockerSource for Fake {
-    async fn list(&self) -> Result<Vec<ContainerSnapshot>> {
+    fn list(&self) -> impl Future<Output = Result<Vec<ContainerSnapshot>>> {
         if self.fail_list {
-            return Err(Error::DockerTracker("daemon is down".into()));
+            return std::future::ready(Err(Error::DockerTracker("daemon is down".into())));
         }
-        Ok(self.containers.clone())
+        std::future::ready(Ok(self.containers.clone()))
     }
 
-    async fn stats(&self, id: &str) -> Option<ContainerStats> {
+    fn stats(&self, id: &str) -> impl Future<Output = Option<ContainerStats>> {
         self.calls.lock().unwrap().push(format!("stats {id}"));
-        self.stats.get(id).cloned()
+        std::future::ready(self.stats.get(id).cloned())
     }
 
     async fn stop(&self, id: &str, timeout_secs: Option<i32>) -> Result<()> {
@@ -205,7 +206,7 @@ impl DockerTracker<Fake> {
         make: impl FnOnce(DisplayUser, oneshot::Sender<Result<()>>) -> DockerTrackerCommand,
     ) -> Result<()> {
         let (response, rx) = oneshot::channel();
-        self.handle_command(make(user(), response)).await;
+        self.handle_command(make(user(), response));
         // container commands answer from their own task
         rx.await.unwrap()
     }
@@ -529,7 +530,7 @@ async fn queries_before_the_first_tick_are_empty() {
     assert!(t.top(DockerSortKey::Cpu, 0).is_empty());
 }
 
-// Finding 60: an exact name beats another container's id that starts with it.
+// an exact name beats another container's id that starts with it.
 #[tokio::test]
 async fn an_exact_name_beats_another_containers_id_prefix() {
     let mut t = tracker();

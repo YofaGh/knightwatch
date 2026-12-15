@@ -1,5 +1,4 @@
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use kw_types::api::ScreenshotImage;
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -8,6 +7,8 @@ use ratatui::{
     widgets::Paragraph,
 };
 use ratatui_image::{StatefulImage, picker::Picker, protocol::StatefulProtocol};
+
+use kw_types::api::ScreenshotImage;
 
 use super::{Ctx, Hint, Outcome, Page};
 use crate::{

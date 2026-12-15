@@ -132,7 +132,7 @@ async fn limit_returns_the_newest_logged_events() {
 
 #[tokio::test]
 async fn since_and_until_work_with_real_now_timestamps() {
-    // Finding 4: string comparison is only safe for `now_rfc3339` output.
+    // string comparison is only safe for `now_rfc3339` output.
     let dir = tempfile::tempdir().unwrap();
     let start = now_rfc3339();
     tokio::time::sleep(Duration::from_millis(5)).await;
@@ -239,7 +239,7 @@ fn tear(dir: &Path) {
     .unwrap();
 }
 
-// Finding 69: the next event starts its own line, so only the torn one is lost.
+// the next event starts its own line, so only the torn one is lost.
 #[tokio::test]
 async fn an_event_after_a_torn_line_is_kept() {
     let dir = tempfile::tempdir().unwrap();

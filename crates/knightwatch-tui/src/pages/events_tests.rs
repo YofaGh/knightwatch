@@ -7,11 +7,10 @@
     clippy::indexing_slicing
 )]
 
-use std::sync::atomic::Ordering;
-
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui_image::picker::Picker;
 use serde_json::json;
+use std::sync::atomic::Ordering;
 
 use super::*;
 use crate::{

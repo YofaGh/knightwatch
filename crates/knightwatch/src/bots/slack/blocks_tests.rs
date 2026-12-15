@@ -19,7 +19,7 @@ fn buttons(blocks: &[SlackBlock]) -> Vec<SlackBlockButtonElement> {
 }
 
 fn id(b: &SlackBlockButtonElement) -> String {
-    b.action_id.clone().map(|a| a.0).unwrap_or_default()
+    b.action_id.clone().map_or_default(|a| a.0)
 }
 
 fn label(b: &SlackBlockButtonElement) -> String {
@@ -166,7 +166,7 @@ fn actions_blocks_have_at_most_25_elements() {
     let many: Vec<_> = (0..60)
         .map(|i| button(&format!("b{i}"), &format!("kw:menu{i}")))
         .collect();
-    let blocks = actions(many);
+    let blocks = actions(&many);
     assert_eq!(blocks.len(), 3);
     for b in &blocks {
         let SlackBlock::Actions(a) = b else { panic!() };

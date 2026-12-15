@@ -1,10 +1,11 @@
-use kw_types::docker::{ContainerHealth, ContainerSnapshot, ContainerStatus};
-use kw_utils::format_bytes;
 use ratatui::{
     layout::Constraint,
     style::{Color, Style},
     text::{Line, Span},
 };
+
+use kw_types::docker::{ContainerHealth, ContainerSnapshot, ContainerStatus};
+use kw_utils::format_bytes;
 
 use crate::{
     actions::{Action, ActionItem, ContainerAction},

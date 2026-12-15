@@ -676,7 +676,7 @@ async fn dispatch(command: Commands, api: &ApiClient) -> Result<(), Box<dyn Erro
 }
 
 async fn watch(api: &ApiClient, stream: WatchStream, ticks: bool) -> Result<(), Box<dyn Error>> {
-    type Events<'a> = Pin<Box<dyn Stream<Item = Result<EventPayload, Box<dyn Error>>> + 'a>>;
+    type Events<'a> = Pin<Box<dyn Stream<Item = Result<EventPayload, Box<dyn Error>>> + Send + 'a>>;
 
     let mut events: Events = match stream {
         WatchStream::All => Box::pin(api.sse_all(ticks).await?),

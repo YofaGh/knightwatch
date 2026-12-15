@@ -1,12 +1,5 @@
 //! Monitor pacing, alarm thresholds, the refresh mask and the server's own controls.
-use std::sync::PoisonError;
-
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use kw_types::{
-    Info,
-    resources::{RefreshMask, Thresholds},
-};
-use kw_utils::conv::usize_to_u16_saturating;
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -14,6 +7,13 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
+use std::sync::PoisonError;
+
+use kw_types::{
+    Info,
+    resources::{RefreshMask, Thresholds},
+};
+use kw_utils::conv::usize_to_u16_saturating;
 
 use super::{Ctx, Hint, Outcome, Page};
 use crate::{

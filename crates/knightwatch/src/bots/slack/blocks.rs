@@ -87,7 +87,7 @@ fn danger(label: &str, action_id: &str, what: &str) -> SlackActionBlockElement {
 }
 
 /// Buttons split into actions blocks of at most 25 elements.
-pub fn actions(elements: Vec<SlackActionBlockElement>) -> Vec<SlackBlock> {
+pub fn actions(elements: &[SlackActionBlockElement]) -> Vec<SlackBlock> {
     elements
         .chunks(MAX_ACTIONS)
         .map(|c| SlackActionsBlock::new(c.to_vec()).into())
@@ -98,17 +98,20 @@ pub fn actions(elements: Vec<SlackActionBlockElement>) -> Vec<SlackBlock> {
 pub fn list_message(header: &str, items: Vec<Vec<SlackBlock>>) -> Vec<SlackBlock> {
     let mut blocks = vec![section(header)];
     let total = items.len();
-    let mut shown = 0;
+    let mut shown: usize = 0;
     for group in items {
         // keep one slot free for the "…and N more" line
-        if blocks.len() + group.len() > MAX_BLOCKS - 1 {
+        if blocks.len().saturating_add(group.len()) > MAX_BLOCKS - 1 {
             break;
         }
         blocks.extend(group);
-        shown += 1;
+        shown = shown.saturating_add(1);
     }
     if shown < total {
-        blocks.push(context(&format!("…and {} more", total - shown)));
+        blocks.push(context(&format!(
+            "…and {} more",
+            total.saturating_sub(shown)
+        )));
     }
     blocks
 }
@@ -120,7 +123,7 @@ pub fn text_with_list(header: &str, items: &[String]) -> Vec<SlackBlock> {
 // ── Menus (Telegram reply keyboards) ─────────────────────────────────────────
 
 pub fn main_menu() -> Vec<SlackBlock> {
-    let mut b = actions(vec![
+    let mut b = actions(&[
         kw_button("📊 Process", &KwCommand::Process),
         kw_button("📊 Top Processes", &KwCommand::TopProcesses),
         kw_button("🚨 System Alarms", &KwCommand::SystemAlarms),
@@ -141,7 +144,7 @@ pub fn main_menu() -> Vec<SlackBlock> {
 }
 
 pub fn top_processes_menu() -> Vec<SlackBlock> {
-    actions(vec![
+    actions(&[
         kw_button(
             "🔥 By CPU",
             &KwCommand::TopProcessesBy(ProcessesSortKey::Cpu),
@@ -158,7 +161,7 @@ pub fn top_processes_menu() -> Vec<SlackBlock> {
 }
 
 pub fn systemd_menu() -> Vec<SlackBlock> {
-    let mut b = actions(vec![
+    let mut b = actions(&[
         kw_button("📋 Systemd Overview", &KwCommand::SystemdOverview),
         kw_button("🔴 Failed Units", &KwCommand::SystemdFailed),
     ]);
@@ -167,7 +170,7 @@ pub fn systemd_menu() -> Vec<SlackBlock> {
 }
 
 pub fn docker_menu() -> Vec<SlackBlock> {
-    actions(vec![
+    actions(&[
         kw_button("📋 Docker Containers", &KwCommand::DockerList),
         kw_button("🔥 By CPU", &KwCommand::DockerTop(DockerSortKey::Cpu)),
         kw_button("🧠 By Memory", &KwCommand::DockerTop(DockerSortKey::Memory)),
@@ -175,7 +178,7 @@ pub fn docker_menu() -> Vec<SlackBlock> {
 }
 
 pub fn settings_menu() -> Vec<SlackBlock> {
-    actions(vec![kw_button("⏱️ Polling", &KwCommand::Polling)])
+    actions(&[kw_button("⏱️ Polling", &KwCommand::Polling)])
 }
 
 const SUBSYSTEMS: [Subsystem; 5] = [
@@ -188,7 +191,7 @@ const SUBSYSTEMS: [Subsystem; 5] = [
 
 pub fn polling_menu() -> Vec<SlackBlock> {
     actions(
-        SUBSYSTEMS
+        &SUBSYSTEMS
             .iter()
             .map(|s| {
                 kw_button(
@@ -196,13 +199,13 @@ pub fn polling_menu() -> Vec<SlackBlock> {
                     &KwCommand::SubsystemPolling(s.clone()),
                 )
             })
-            .collect(),
+            .collect::<Vec<_>>(),
     )
 }
 
 pub fn subsystem_polling_menu(subsystem: &Subsystem) -> Vec<SlackBlock> {
     let label = subsystem.label();
-    let mut b = actions(vec![
+    let mut b = actions(&[
         kw_button(
             &format!("⏸️ Pause {label}"),
             &KwCommand::PausePolling(subsystem.clone()),
@@ -250,18 +253,18 @@ pub fn tracked_process_actions(root_pid: u32) -> Vec<SlackBlock> {
                 )
             }),
     );
-    actions(elements)
+    actions(&elements)
 }
 
 pub fn top_process_actions(pid: u32) -> Vec<SlackBlock> {
-    actions(vec![button(
+    actions(&[button(
         "➕ Track",
         &ProcessCallbackAction::Track { pid }.encode(),
     )])
 }
 
 pub fn system_resources_actions() -> Vec<SlackBlock> {
-    actions(vec![
+    actions(&[
         button(
             "⚠️ Thresholds: Default",
             &SystemResourcesCallbackAction::SetThresholds(Thresholds::default()).encode(),
@@ -303,7 +306,7 @@ pub fn unit_control_actions(unit_name: &str) -> Vec<SlackBlock> {
         }
         .encode()
     };
-    actions(vec![
+    actions(&[
         button("▶️ Start", &id(ServiceAction::Start)),
         danger(
             "⏹️ Stop",
@@ -321,7 +324,7 @@ pub fn unit_control_actions(unit_name: &str) -> Vec<SlackBlock> {
 
 pub fn docker_container_actions(id: &str) -> Vec<SlackBlock> {
     let id = id.to_string();
-    actions(vec![
+    actions(&[
         button(
             "▶️ Start",
             &DockerCallbackAction::Start { id: id.clone() }.encode(),

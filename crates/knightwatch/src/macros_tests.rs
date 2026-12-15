@@ -74,7 +74,7 @@ fn all_none_does_not_move_its_arguments() {
 #[test]
 fn all_none_accepts_arbitrary_expressions() {
     let empty: Vec<i32> = Vec::new();
-    let one = vec![1];
+    let one = [1];
     assert!(crate::all_none!(empty.first(), empty.get(3)));
     assert!(!crate::all_none!(one.first(), one.get(3)));
 }

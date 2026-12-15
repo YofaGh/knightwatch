@@ -118,8 +118,7 @@ impl<S: ProcessSource> ProcessTracker<S> {
                     self.state
                         .root_processes
                         .get(&root_pid)
-                        .map(|process| process.last_children.clone())
-                        .unwrap_or_default(),
+                        .map_or_default(|process| process.last_children.clone()),
                 );
             }
             ProcessTrackerQuery::IsWorkDone { root_pid, response } => {

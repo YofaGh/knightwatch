@@ -1,13 +1,15 @@
 use std::fmt::Write as _;
 use teloxide::{prelude::*, types::ParseMode};
 
-use super::super::{
-    display::TelegramDisplay,
-    keyboards::system_resources_keyboard,
-    models::{State, SystemResourcesCallbackAction},
-    utils::escape_mdv2,
+use super::{
+    super::{
+        display::TelegramDisplay,
+        keyboards::system_resources_keyboard,
+        models::{State, SystemResourcesCallbackAction},
+        utils::escape_mdv2,
+    },
+    auth::send_auth_first_message,
 };
-use super::auth::send_auth_first_message;
 use crate::{prelude::*, system_resources};
 
 pub async fn handle_system_resources(bot: Bot, msg: Message, state: State) -> Result<()> {

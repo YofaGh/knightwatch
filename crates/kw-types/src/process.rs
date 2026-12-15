@@ -382,8 +382,7 @@ fn collect_extended_process_info(pid: u32) -> ExtendedProcessInfo {
         open_files: process
             .fd()
             .ok()
-            .map(|fd| fd.flatten().map(Into::into).collect())
-            .unwrap_or_default(),
+            .map_or_default(|fd| fd.flatten().map(Into::into).collect()),
         io_stats: process.io().ok().map(Into::into),
     }
 }

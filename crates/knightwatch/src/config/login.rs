@@ -8,7 +8,6 @@ use std::{
     sync::{LazyLock, Mutex},
     time::Duration,
 };
-
 use tokio::time::Instant;
 
 use super::users::{User, Users, get_users};

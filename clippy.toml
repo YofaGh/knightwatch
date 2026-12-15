@@ -1,3 +1,6 @@
-too-many-lines-threshold = 300
-max-struct-bools = 15
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-unwrap-in-tests = true
 max-fn-params-bools = 6
+max-struct-bools = 15
+too-many-lines-threshold = 300

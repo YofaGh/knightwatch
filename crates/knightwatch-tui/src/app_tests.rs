@@ -1,4 +1,5 @@
 #![allow(
+    clippy::assert_is_empty,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -7,9 +8,9 @@
     clippy::indexing_slicing
 )]
 
+use crossterm::event::{KeyModifiers, MouseEvent};
 use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
 
-use crossterm::event::{KeyModifiers, MouseEvent};
 use kw_types::{
     Info,
     docker::{ContainerHealth, ContainerStatus},

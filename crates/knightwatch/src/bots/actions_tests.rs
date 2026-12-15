@@ -1,4 +1,5 @@
 #![allow(
+    clippy::assert_is_empty,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -18,9 +19,7 @@ use crate::{
 };
 
 fn sig(name: &str) -> ProcessSignal {
-    ProcessSignal::try_from(name)
-        .ok()
-        .expect("known process signal")
+    ProcessSignal::try_from(name).expect("known process signal")
 }
 
 fn service_actions() -> [ServiceAction; 4] {

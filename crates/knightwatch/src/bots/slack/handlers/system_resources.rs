@@ -1,4 +1,5 @@
 use slack_morphism::prelude::*;
+use std::fmt::Write;
 
 use super::{failed_text, reply, reply_blocks, require_user};
 use crate::{
@@ -15,19 +16,22 @@ pub async fn handle_system_resources() -> SlackMessageContent {
         || "*No System Snapshot found*".to_string(),
         |snap| SlackDisplay(&snap).to_string(),
     );
-    let thresholds = match system_resources::get_thresholds().await {
-        Some(t) => format!(
-            "├ CPU: `{:.1}%`\n├ Mem: `{:.1}%`\n├ Disk: `{:.1}%`\n└ Battery: `{:.1}%`",
-            t.cpu_warn, t.memory_warn, t.disk_warn, t.battery_low
-        ),
-        None => "└ `unavailable`".to_string(),
-    };
+    let thresholds = system_resources::get_thresholds().await.map_or_else(
+        || "└ `unavailable`".to_string(),
+        |t| {
+            format!(
+                "├ CPU: `{:.1}%`\n├ Mem: `{:.1}%`\n├ Disk: `{:.1}%`\n└ Battery: `{:.1}%`",
+                t.cpu_warn, t.memory_warn, t.disk_warn, t.battery_low
+            )
+        },
+    );
     let mask = system_resources::get_refresh_mask()
         .await
         .map_or_else(|| "unavailable".to_string(), |m| m.to_string());
-    message.push_str(&format!(
+    let _ = write!(
+        message,
         "\n\n⚠️ *Thresholds*\n{thresholds}\n🔄 *Refresh Mask*: `{mask}`"
-    ));
+    );
     let mut blocks = vec![section(&message)];
     blocks.extend(system_resources_actions());
     reply_blocks("🖥️ System Resources", blocks)

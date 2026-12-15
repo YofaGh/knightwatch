@@ -139,7 +139,7 @@ pub struct CliArgs {
 }
 
 impl CliArgs {
-    pub fn session_timeouts(&self) -> (Duration, Duration) {
+    pub const fn session_timeouts(&self) -> (Duration, Duration) {
         let idle = if self.session_idle_timeout_mins == 0 {
             Duration::MAX
         } else {

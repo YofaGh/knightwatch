@@ -1,3 +1,10 @@
+#![allow(
+    clippy::indexing_slicing,
+    clippy::doc_markdown,
+    clippy::expect_used,
+    clippy::unwrap_used
+)]
+
 #[allow(unused_imports)]
 use serde_json::{Value, json};
 

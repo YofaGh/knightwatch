@@ -8,7 +8,8 @@ pub struct TelegramDisplay<'a, T>(pub &'a T);
 impl std::fmt::Display for TelegramDisplay<'_, process_tracker::ProcessSnapshot> {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let s = self.0;
-        #[allow(unused_mut)]
+        // Linux pushes more lines below; elsewhere the vec never grows.
+        #[cfg_attr(not(target_os = "linux"), allow(unused_mut, clippy::useless_vec))]
         let mut lines = vec![
             format!("State: `{}`", escape_mdv2(&s.state.to_string())),
             format!("CPU: `{:.1}%`", s.cpu_usage),
@@ -190,8 +191,7 @@ impl std::fmt::Display for TelegramDisplay<'_, crate::system_resources::SystemSn
                 if let (Some(used), Some(total)) = (gpu.vram_used_bytes, gpu.vram_total_bytes) {
                     let pct_str = gpu
                         .vram_used_percent
-                        .map(|p| format!(" \\(`{p:.1}%`\\)"))
-                        .unwrap_or_default();
+                        .map_or_default(|p| format!(" \\(`{p:.1}%`\\)"));
                     writeln!(
                         f,
                         "   ├ VRAM: `{used}` / `{total}`{pct_str}",
@@ -263,8 +263,7 @@ impl std::fmt::Display for TelegramDisplay<'_, crate::system_resources::SystemSn
                     .map_or_else(|| "`n/a`".into(), |v| format!("`{v:.1}°C`"));
                 let crit_str = t
                     .temperature_critical_celsius
-                    .map(|v| format!(" \\(crit `{v:.1}°C`\\)"))
-                    .unwrap_or_default();
+                    .map_or_default(|v| format!(" \\(crit `{v:.1}°C`\\)"));
                 writeln!(
                     f,
                     "{connector} `{label}`: {temp}{crit}",

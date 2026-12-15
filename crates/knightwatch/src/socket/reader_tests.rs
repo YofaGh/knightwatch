@@ -8,7 +8,6 @@
 )]
 
 use std::time::Duration;
-
 use tokio::{
     io::{AsyncWriteExt, DuplexStream, duplex},
     sync::{mpsc, oneshot},
@@ -114,7 +113,7 @@ async fn bad_json_gets_invalid_message_and_reader_continues() {
     let mut r = rig();
     let bad = b"{not json";
     r.peer
-        .write_all(&(bad.len() as u32).to_be_bytes())
+        .write_all(&u32::try_from(bad.len()).unwrap().to_be_bytes())
         .await
         .unwrap();
     r.peer.write_all(bad).await.unwrap();

@@ -12,7 +12,6 @@ use super::utils::{
     format_process_tracker_event, format_system_resources_event, format_systemd_event,
     health_emoji, unit_state_emoji,
 };
-
 use crate::{
     docker_tracker::{ContainerHealth, ContainerStatus, DockerTrackerEvent},
     process_tracker::ProcessTrackerEvent,
@@ -24,10 +23,10 @@ use crate::{
 // helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Characters Telegram requires to be escaped in MarkdownV2 (plus backslash).
+/// Characters Telegram requires to be escaped in `MarkdownV2` (plus backslash).
 const SPECIAL: &str = "_*[]()~`>#+-=|{}.!\\";
 
-/// A small MarkdownV2 checker. Outside code spans, only `*`, `_` and `` ` ``
+/// A small `MarkdownV2` checker. Outside code spans, only `*`, `_` and `` ` ``
 /// may appear unescaped, and bold and italic markers must pair up. Inside a
 /// code span only the backtick and the backslash need escaping.
 fn assert_valid_mdv2(s: &str) {
@@ -220,7 +219,7 @@ fn container_status_emojis() {
     assert_eq!(container_status_emoji(&ContainerStatus::Removing), "🟠");
     assert_eq!(container_status_emoji(&ContainerStatus::Stopping), "🟠");
     assert_eq!(
-        container_status_emoji(&ContainerStatus::Unknown(Default::default())),
+        container_status_emoji(&ContainerStatus::Unknown(String::default())),
         "❓"
     );
 }

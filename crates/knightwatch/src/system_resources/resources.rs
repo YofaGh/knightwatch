@@ -144,8 +144,7 @@ impl<S: ResourceSource> SystemResources<S> {
                     self.state
                         .last_snapshot
                         .as_ref()
-                        .map(|s| s.disks.clone())
-                        .unwrap_or_default(),
+                        .map_or_default(|s| s.disks.clone()),
                 );
             }
             SystemResourcesQuery::Networks { response } => {
@@ -153,8 +152,7 @@ impl<S: ResourceSource> SystemResources<S> {
                     self.state
                         .last_snapshot
                         .as_ref()
-                        .map(|s| s.networks.clone())
-                        .unwrap_or_default(),
+                        .map_or_default(|s| s.networks.clone()),
                 );
             }
             SystemResourcesQuery::Gpus { response } => {
@@ -162,8 +160,7 @@ impl<S: ResourceSource> SystemResources<S> {
                     self.state
                         .last_snapshot
                         .as_ref()
-                        .map(|s| s.gpus.clone())
-                        .unwrap_or_default(),
+                        .map_or_default(|s| s.gpus.clone()),
                 );
             }
             SystemResourcesQuery::Battery { response } => {
@@ -182,8 +179,7 @@ impl<S: ResourceSource> SystemResources<S> {
                     self.state
                         .last_snapshot
                         .as_ref()
-                        .map(|s| s.temperatures.clone())
-                        .unwrap_or_default(),
+                        .map_or_default(|s| s.temperatures.clone()),
                 );
             }
             SystemResourcesQuery::Alarms { response } => {

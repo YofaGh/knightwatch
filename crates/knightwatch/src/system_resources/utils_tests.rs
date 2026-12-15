@@ -97,8 +97,8 @@ fn run_with(
     derive_health(&cpu, &memory, &disks, battery.as_ref(), limits)
 }
 
-fn on_battery(charge: f32) -> Option<(BatteryState, f32)> {
-    Some((BatteryState::Discharging, charge))
+fn on_battery(charge: f32) -> (BatteryState, f32) {
+    (BatteryState::Discharging, charge)
 }
 
 // ---------------------------------------------------------------------------
@@ -107,7 +107,7 @@ fn on_battery(charge: f32) -> Option<(BatteryState, f32)> {
 
 #[test]
 fn everything_low_is_healthy() {
-    assert_eq!(run(OK, OK, &[OK], on_battery(80.0)), Healthy);
+    assert_eq!(run(OK, OK, &[OK], Some(on_battery(80.0))), Healthy);
 }
 
 #[test]
@@ -188,7 +188,7 @@ fn discharging_battery_thresholds_are_20_warning_and_5_critical() {
     ];
     for (value, expected) in table {
         assert_eq!(
-            run(OK, OK, &[OK], on_battery(value)),
+            run(OK, OK, &[OK], Some(on_battery(value))),
             expected,
             "battery {value}"
         );
@@ -239,7 +239,7 @@ fn full_battery_never_raises_health() {
 
 #[test]
 fn negative_charge_while_discharging_is_critical() {
-    assert_eq!(run(OK, OK, &[OK], on_battery(-1.0)), Critical);
+    assert_eq!(run(OK, OK, &[OK], Some(on_battery(-1.0))), Critical);
 }
 
 #[test]
@@ -300,28 +300,28 @@ fn critical_beats_warning() {
 
 #[test]
 fn several_warnings_together_are_still_a_warning() {
-    assert_eq!(run(85.0, 85.0, &[91.0], on_battery(15.0)), Warning);
+    assert_eq!(run(85.0, 85.0, &[91.0], Some(on_battery(15.0))), Warning);
 }
 
 #[test]
 fn every_subsystem_critical_is_critical() {
-    assert_eq!(run(99.0, 99.0, &[99.0], on_battery(1.0)), Critical);
+    assert_eq!(run(99.0, 99.0, &[99.0], Some(on_battery(1.0))), Critical);
 }
 
 #[test]
 fn each_subsystem_alone_can_cause_a_warning() {
-    assert_eq!(run(85.0, OK, &[OK], on_battery(80.0)), Warning);
-    assert_eq!(run(OK, 85.0, &[OK], on_battery(80.0)), Warning);
-    assert_eq!(run(OK, OK, &[91.0], on_battery(80.0)), Warning);
-    assert_eq!(run(OK, OK, &[OK], on_battery(15.0)), Warning);
+    assert_eq!(run(85.0, OK, &[OK], Some(on_battery(80.0))), Warning);
+    assert_eq!(run(OK, 85.0, &[OK], Some(on_battery(80.0))), Warning);
+    assert_eq!(run(OK, OK, &[91.0], Some(on_battery(80.0))), Warning);
+    assert_eq!(run(OK, OK, &[OK], Some(on_battery(15.0))), Warning);
 }
 
 #[test]
 fn each_subsystem_alone_can_cause_critical() {
-    assert_eq!(run(96.0, OK, &[OK], on_battery(80.0)), Critical);
-    assert_eq!(run(OK, 96.0, &[OK], on_battery(80.0)), Critical);
-    assert_eq!(run(OK, OK, &[96.0], on_battery(80.0)), Critical);
-    assert_eq!(run(OK, OK, &[OK], on_battery(4.0)), Critical);
+    assert_eq!(run(96.0, OK, &[OK], Some(on_battery(80.0))), Critical);
+    assert_eq!(run(OK, 96.0, &[OK], Some(on_battery(80.0))), Critical);
+    assert_eq!(run(OK, OK, &[96.0], Some(on_battery(80.0))), Critical);
+    assert_eq!(run(OK, OK, &[OK], Some(on_battery(4.0))), Critical);
 }
 
 // ---------------------------------------------------------------------------
@@ -333,7 +333,7 @@ fn a_nan_reading_makes_health_unknown() {
     assert_eq!(run(f32::NAN, OK, &[OK], None), Unknown);
     assert_eq!(run(OK, f32::NAN, &[OK], None), Unknown);
     assert_eq!(run(OK, OK, &[f32::NAN], None), Unknown);
-    assert_eq!(run(OK, OK, &[OK], on_battery(f32::NAN)), Unknown);
+    assert_eq!(run(OK, OK, &[OK], Some(on_battery(f32::NAN))), Unknown);
 }
 
 #[test]
@@ -355,8 +355,11 @@ fn infinities_and_negative_values() {
     assert_eq!(run(f32::INFINITY, OK, &[OK], None), Critical);
     assert_eq!(run(f32::NEG_INFINITY, OK, &[OK], None), Healthy);
     assert_eq!(run(-5.0, -5.0, &[-5.0], None), Healthy);
-    assert_eq!(run(OK, OK, &[OK], on_battery(f32::NEG_INFINITY)), Critical);
-    assert_eq!(run(OK, OK, &[OK], on_battery(f32::INFINITY)), Healthy);
+    assert_eq!(
+        run(OK, OK, &[OK], Some(on_battery(f32::NEG_INFINITY))),
+        Critical
+    );
+    assert_eq!(run(OK, OK, &[OK], Some(on_battery(f32::INFINITY))), Healthy);
 }
 
 // ---------------------------------------------------------------------------
@@ -371,8 +374,8 @@ fn warnings_follow_the_configured_thresholds() {
     assert_eq!(run_with(&t, 90.0, OK, &[OK], None), Warning);
     assert_eq!(run_with(&t, OK, 90.0, &[OK], None), Warning);
     assert_eq!(run_with(&t, OK, OK, &[90.0], None), Warning);
-    assert_eq!(run_with(&t, OK, OK, &[OK], on_battery(18.0)), Healthy);
-    assert_eq!(run_with(&t, OK, OK, &[OK], on_battery(15.0)), Warning);
+    assert_eq!(run_with(&t, OK, OK, &[OK], Some(on_battery(18.0))), Healthy);
+    assert_eq!(run_with(&t, OK, OK, &[OK], Some(on_battery(15.0))), Warning);
 }
 
 #[test]
@@ -386,8 +389,8 @@ fn a_warning_level_above_95_is_not_beaten_by_critical() {
     };
     assert_eq!(run_with(&t, 96.0, 96.0, &[96.0], None), Healthy);
     assert_eq!(run_with(&t, 98.0, OK, &[OK], None), Critical);
-    assert_eq!(run_with(&t, OK, OK, &[OK], on_battery(4.0)), Healthy);
-    assert_eq!(run_with(&t, OK, OK, &[OK], on_battery(3.0)), Critical);
+    assert_eq!(run_with(&t, OK, OK, &[OK], Some(on_battery(4.0))), Healthy);
+    assert_eq!(run_with(&t, OK, OK, &[OK], Some(on_battery(3.0))), Critical);
 }
 
 // ---------------------------------------------------------------------------

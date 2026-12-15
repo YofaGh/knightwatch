@@ -1,8 +1,4 @@
-use std::{collections::VecDeque, time::SystemTime};
-
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent, MouseEventKind};
-use kw_types::resources::{BatteryState, SystemHealth};
-use kw_utils::{conv, format_bytes, format_time};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -10,6 +6,10 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, Borders, Paragraph},
 };
+use std::{collections::VecDeque, time::SystemTime};
+
+use kw_types::resources::{BatteryState, SystemHealth};
+use kw_utils::{conv, format_bytes, format_time};
 
 use super::{Ctx, Hint, Outcome, Page};
 use crate::{

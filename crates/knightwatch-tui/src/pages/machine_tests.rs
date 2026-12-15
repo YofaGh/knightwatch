@@ -1,4 +1,5 @@
 #![allow(
+    clippy::assert_is_empty,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -7,18 +8,20 @@
     clippy::indexing_slicing
 )]
 
+use crossterm::event::{KeyCode, KeyModifiers};
+use serde_json::json;
 use std::{
     collections::VecDeque,
     time::{Duration, SystemTime},
 };
 
-use crossterm::event::{KeyCode, KeyModifiers};
 use kw_types::resources::AlarmSnapshot;
-use serde_json::json;
 
 use super::*;
-use crate::data::{Monitor, Store};
-use crate::test_fixtures::{draw, info_all_on, key, snapshot, store_with};
+use crate::{
+    data::{Monitor, Store},
+    test_fixtures::{draw, info_all_on, key, snapshot, store_with},
+};
 
 fn loaded() -> Store {
     let mut s = store_with(info_all_on());

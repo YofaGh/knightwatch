@@ -1,4 +1,5 @@
 #![allow(
+    clippy::assert_is_empty,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -8,9 +9,13 @@
 )]
 
 use crossterm::event::KeyCode;
+
 use kw_types::systemd::UnitActiveState as A;
 
-use super::*;
+use super::{
+    super::{Kind, WorkloadsPage},
+    *,
+};
 use crate::{
     actions::service_label,
     attention::Target,
@@ -20,8 +25,6 @@ use crate::{
     test_fixtures::{draw, info_all_on, key, store_with, unit},
     widgets::theme,
 };
-
-use super::super::{Kind, WorkloadsPage};
 
 fn snapshot(units: Vec<UnitSnapshot>) -> SystemdSnapshot {
     SystemdSnapshot {

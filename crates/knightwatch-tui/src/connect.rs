@@ -1,8 +1,4 @@
-use std::time::Duration;
-
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
-use kw_clients::ApiClient;
-use kw_types::Info;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -10,6 +6,10 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
 };
+use std::time::Duration;
+
+use kw_clients::ApiClient;
+use kw_types::Info;
 
 use crate::widgets::theme;
 

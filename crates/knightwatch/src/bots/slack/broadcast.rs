@@ -1,6 +1,5 @@
-use std::sync::Arc;
-
 use slack_morphism::{errors::SlackClientError, prelude::*};
+use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 use super::{

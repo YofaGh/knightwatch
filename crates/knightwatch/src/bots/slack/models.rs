@@ -1,9 +1,8 @@
+use slack_morphism::prelude::{SlackChannelId, SlackTeamId, SlackUserId};
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex, OnceLock},
 };
-
-use slack_morphism::prelude::{SlackChannelId, SlackTeamId, SlackUserId};
 
 use crate::{
     bots::actions::Subsystem, docker_tracker::DockerSortKey, process_tracker::ProcessesSortKey,
@@ -230,14 +229,12 @@ impl SlackState {
 
     /// Linked users plus, with auth off, anyone who used `/kw`.
     pub fn recipients(&self) -> Vec<SlackUserId> {
-        let mut all: HashSet<SlackUserId> = crate::config::get_users()
-            .map(|u| {
-                u.get_slack_user_ids()
-                    .into_iter()
-                    .map(SlackUserId::new)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut all: HashSet<SlackUserId> = crate::config::get_users().map_or_default(|u| {
+            u.get_slack_user_ids()
+                .into_iter()
+                .map(SlackUserId::new)
+                .collect()
+        });
         if let Ok(r) = self.recipients.lock() {
             all.extend(r.iter().cloned());
         }

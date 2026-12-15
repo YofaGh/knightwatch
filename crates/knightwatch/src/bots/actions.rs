@@ -169,8 +169,9 @@ fn long_unit_ref(name: &str) -> usize {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     names.iter().position(|n| n == name).unwrap_or_else(|| {
+        let i = names.len();
         names.push(name.to_string());
-        names.len() - 1
+        i
     })
 }
 

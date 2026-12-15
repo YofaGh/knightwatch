@@ -1,4 +1,5 @@
 #![allow(
+    clippy::assert_is_empty,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -38,11 +39,11 @@ struct Fake {
 }
 
 impl UnitSource for Fake {
-    async fn list_units(&self) -> Result<Vec<RawUnit>> {
+    fn list_units(&self) -> impl Future<Output = Result<Vec<RawUnit>>> {
         if self.fail_list {
-            return Err(Error::Systemd("bus is down".into()));
+            return std::future::ready(Err(Error::Systemd("bus is down".into())));
         }
-        Ok(self.units.clone())
+        std::future::ready(Ok(self.units.clone()))
     }
 
     fn service_details(&self, unit_name: &str, _object_path: &OwnedObjectPath) -> ServiceDetails {
@@ -89,6 +90,7 @@ fn user() -> DisplayUser {
     DisplayUser {
         username: "alice".into(),
         telegram_chat_id: None,
+        slack_user_id: None,
     }
 }
 

@@ -58,21 +58,16 @@ impl State {
         self.chats
             .lock()
             .ok()
-            .map(|g| g.keys().copied().collect())
-            .unwrap_or_default()
+            .map_or_default(|g| g.keys().copied().collect())
     }
 
     pub fn get_authed_chat_ids(&self) -> Vec<ChatId> {
-        self.chats
-            .lock()
-            .ok()
-            .map(|g| {
-                g.iter()
-                    .filter(|(_, chat)| chat.auth_state == AuthState::Authenticated)
-                    .map(|(&id, _)| id)
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.chats.lock().ok().map_or_default(|g| {
+            g.iter()
+                .filter(|(_, chat)| chat.auth_state == AuthState::Authenticated)
+                .map(|(&id, _)| id)
+                .collect()
+        })
     }
 
     pub fn get_relevant_chat_ids(&self) -> Vec<ChatId> {
