@@ -84,6 +84,7 @@ fn info() -> Info {
         top_processes: true,
         limit_processes: 10,
         telegram_bot: false,
+        slack_bot: false,
         system_resources: true,
         systemd: true,
         docker: true,

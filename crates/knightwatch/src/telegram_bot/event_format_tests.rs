@@ -39,7 +39,7 @@ use crate::{
 
 const HOSTILE: &str = "x`y*z_w\\[a](b).c-d!";
 
-// What a command message shows for `user()`: the username only (finding 47).
+// What a command message shows for `user()`: the username only.
 const USER: &str = "bob";
 
 // Telegram's limit for one message, counted after the markup is parsed.
@@ -113,6 +113,7 @@ fn user() -> DisplayUser {
     DisplayUser {
         username: "bob".to_string(),
         telegram_chat_id: Some(42),
+        slack_user_id: None,
     }
 }
 
@@ -337,6 +338,7 @@ fn command_message_escapes_the_username() {
         user: DisplayUser {
             username: "a_b".to_string(),
             telegram_chat_id: None,
+            slack_user_id: None,
         },
         action: action(json!("PausePoll")),
         success: true,
@@ -352,6 +354,7 @@ fn command_message_with_a_hostile_username_is_valid_markdown() {
         user: DisplayUser {
             username: HOSTILE.to_string(),
             telegram_chat_id: Some(1),
+            slack_user_id: None,
         },
         action: action(json!("PausePoll")),
         success: false,
@@ -826,7 +829,7 @@ fn docker_events_with_hostile_names_are_valid_markdown() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Telegram's length limit (finding 43)
+// Telegram's length limit
 // ─────────────────────────────────────────────────────────────────────────────
 
 fn many_containers() -> DockerTrackerEvent {

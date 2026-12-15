@@ -344,7 +344,7 @@ async fn info_returns_the_info_payload() {
     ));
     let info: kw_types::Info = serde_json::from_value(serde_json::json!({
         "auth_enabled": true, "shutdown_enabled": false, "blind": false, "pid": [1],
-        "top_processes": false, "limit_processes": 5, "telegram_bot": false,
+        "top_processes": false, "limit_processes": 5, "telegram_bot": false, "slack_bot": false,
         "system_resources": true, "systemd": false, "docker": false,
         "allow_process_commands": false, "allow_screen_commands": false,
         "allow_system_resources_commands": false, "allow_systemd_commands": false,

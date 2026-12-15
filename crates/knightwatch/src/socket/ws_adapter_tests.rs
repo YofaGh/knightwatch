@@ -208,7 +208,7 @@ async fn buffered_remainder_is_served_before_next_message() {
     assert_eq!(second, [5, 6, 9]);
 }
 
-// Finding 15: an empty binary message is skipped, not read as end of stream.
+// an empty binary message is skipped, not read as end of stream.
 #[tokio::test]
 async fn empty_binary_message_is_skipped() {
     let (mut server, mut client) = ws_pair().await;
@@ -250,7 +250,7 @@ async fn peer_drop_is_a_read_error() {
     assert!(within(server.read(&mut buf)).await.is_err());
 }
 
-// Finding 14: skip non-binary messages and return the next binary data in the
+// skip non-binary messages and return the next binary data in the
 // same poll.
 #[tokio::test]
 async fn non_binary_messages_should_not_stall_read() {

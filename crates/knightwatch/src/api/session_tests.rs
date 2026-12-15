@@ -288,12 +288,13 @@ fn only_users(names: &[&str]) -> crate::config::Users {
                 password_hash: String::new(),
                 telegram_token: String::new(),
                 telegram_chat_id: None,
+                slack_user_id: None,
             })
             .collect(),
     }
 }
 
-// finding 23: a user removed from users.json loses their sessions
+// a user removed from users.json loses their sessions
 #[test]
 fn remove_unknown_users_drops_every_session_of_a_removed_user_only() {
     let mut s = sessions_with(vec![
@@ -452,7 +453,7 @@ async fn reaper_sweeps_ttl_expired_sessions_on_start() {
     get_sessions().write().unwrap().remove_by_token(&live);
 }
 
-// ───────────────────────── Debug redaction (finding 28) ─────────────────────────
+// ───────────────────────── Debug redaction ─────────────────────────
 
 #[test]
 fn debug_output_does_not_contain_the_token() {

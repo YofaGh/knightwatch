@@ -37,7 +37,7 @@ fn every_pause_and_resume_button_on_the_keyboard_is_recognised() {
     }
 }
 
-// finding 41: other text must not reach the user lookup, which sent
+// other text must not reach the user lookup, which sent
 // "Could not find your user session" to unlinked chats before the real reply
 #[test]
 fn other_text_is_not_a_pause_or_resume_button() {

@@ -19,6 +19,7 @@ pub struct Info {
     pub top_processes: bool,
     pub limit_processes: usize,
     pub telegram_bot: bool,
+    pub slack_bot: bool,
     pub system_resources: bool,
     pub systemd: bool,
     pub docker: bool,
@@ -54,6 +55,7 @@ impl std::fmt::Display for Info {
             self.top_processes, self.limit_processes
         )?;
         writeln!(f, "telegram bot:    {}", self.telegram_bot)?;
+        writeln!(f, "slack bot:       {}", self.slack_bot)?;
         writeln!(
             f,
             "features:        system_resources={} systemd={} docker={}",

@@ -51,7 +51,7 @@ fn actions_are_never_blocked() {
     assert_eq!(check(&kind, true, false, false), json!(null));
 }
 
-// ───────────────────────── Shutdown (finding 18) ─────────────────────────
+// ───────────────────────── Shutdown ─────────────────────────
 
 fn json_of(m: &SocketMessage) -> Value {
     serde_json::to_value(m).unwrap()

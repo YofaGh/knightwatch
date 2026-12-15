@@ -56,6 +56,10 @@ pub struct CliArgs {
     #[arg(long, default_value_t = false)]
     pub telegram: bool,
 
+    /// Enable the Slack bot
+    #[arg(long, default_value_t = false)]
+    pub slack: bool,
+
     /// Webhook URLs to notify on process events (repeatable).
     /// Append `?webhook_events=tick` to a URL to also receive Tick events
     /// (excluded by default). Example: --webhook "<https://sth.com?webhook_events=tick>"
@@ -260,13 +264,23 @@ pub enum UsersAction {
     List,
     /// Remove all users
     Clear,
-    /// Show the one-time Telegram link token for a user (a new one once used)
+    /// Show the one-time Telegram/Slack link token for a user (a new one once used)
     Token { username: String },
 }
 
 #[derive(Subcommand, Debug)]
 pub enum ConfigField {
     TelegramToken {
+        value: Option<String>,
+        #[arg(long, default_value_t = false, conflicts_with = "value")]
+        clear: bool,
+    },
+    SlackBotToken {
+        value: Option<String>,
+        #[arg(long, default_value_t = false, conflicts_with = "value")]
+        clear: bool,
+    },
+    SlackAppToken {
         value: Option<String>,
         #[arg(long, default_value_t = false, conflicts_with = "value")]
         clear: bool,

@@ -356,8 +356,7 @@ fn tracker_flags_alone_do_not_enable_auth() {
 
 #[test]
 fn system_resources_commands_need_the_tracker_to_enable_auth() {
-    // Finding 31: without the tracker the command routes are not mounted either, so no login
-    // is needed.
+    // without the tracker the command routes are not mounted either, so no login is needed.
     assert!(!auth_on(&["--allow-system-resources-commands"]));
     assert!(auth_on(&[
         "--system-resources",
@@ -384,7 +383,6 @@ fn any_single_condition_is_enough() {
 
 #[test]
 fn shutdown_enables_auth_because_it_always_needs_a_login() {
-    // Finding 18
     assert!(auth_on(&["--enable-shutdown"]));
 }
 

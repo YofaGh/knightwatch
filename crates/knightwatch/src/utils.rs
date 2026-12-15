@@ -123,6 +123,7 @@ const fn info_from(config: &crate::config::AppConfig, pid: Vec<u32>) -> Info {
         top_processes: args.top_processes,
         limit_processes: args.limit_processes,
         telegram_bot: args.telegram,
+        slack_bot: args.slack,
         system_resources: args.system_resources,
         systemd: args.is_systemd_enabled(),
         docker: args.docker,

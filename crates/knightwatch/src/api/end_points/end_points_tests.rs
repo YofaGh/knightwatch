@@ -16,6 +16,7 @@ fn user() -> Extension<DisplayUser> {
     Extension(DisplayUser {
         username: "alice".into(),
         telegram_chat_id: None,
+        slack_user_id: None,
     })
 }
 

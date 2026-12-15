@@ -2,6 +2,10 @@
 pub struct PersistentConfig {
     pub telegram_token: Option<String>,
     #[serde(default)]
+    pub slack_bot_token: Option<String>,
+    #[serde(default)]
+    pub slack_app_token: Option<String>,
+    #[serde(default)]
     pub webhook_urls: Vec<String>,
 }
 
@@ -13,6 +17,14 @@ impl std::fmt::Debug for PersistentConfig {
             .field(
                 "telegram_token",
                 &self.telegram_token.as_ref().map(|_| "[redacted]"),
+            )
+            .field(
+                "slack_bot_token",
+                &self.slack_bot_token.as_ref().map(|_| "[redacted]"),
+            )
+            .field(
+                "slack_app_token",
+                &self.slack_app_token.as_ref().map(|_| "[redacted]"),
             )
             .field("webhook_urls", &self.webhook_urls.len())
             .finish()

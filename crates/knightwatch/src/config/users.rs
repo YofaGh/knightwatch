@@ -11,6 +11,8 @@ pub struct User {
     pub password_hash: String,
     pub telegram_token: String,
     pub telegram_chat_id: Option<i64>,
+    #[serde(default)]
+    pub slack_user_id: Option<String>,
 }
 
 // hand-written so `{:?}` (logs, panics) never prints the hash or the link token
@@ -21,6 +23,7 @@ impl std::fmt::Debug for User {
             .field("password_hash", &"[redacted]")
             .field("telegram_token", &"[redacted]")
             .field("telegram_chat_id", &self.telegram_chat_id)
+            .field("slack_user_id", &self.slack_user_id)
             .finish()
     }
 }
@@ -29,6 +32,7 @@ impl std::fmt::Debug for User {
 pub struct DisplayUser {
     pub username: String,
     pub telegram_chat_id: Option<i64>,
+    pub slack_user_id: Option<String>,
 }
 
 impl From<&User> for DisplayUser {
@@ -36,6 +40,7 @@ impl From<&User> for DisplayUser {
         Self {
             username: user.username.clone(),
             telegram_chat_id: user.telegram_chat_id,
+            slack_user_id: user.slack_user_id.clone(),
         }
     }
 }
@@ -108,6 +113,41 @@ impl Users {
             .iter()
             .filter_map(|u| u.telegram_chat_id)
             .collect()
+    }
+
+    pub fn find_by_slack_user_id(&self, slack_user_id: &str) -> Option<&User> {
+        self.users
+            .iter()
+            .find(|u| u.slack_user_id.as_deref() == Some(slack_user_id))
+    }
+
+    pub fn get_slack_user_ids(&self) -> Vec<String> {
+        self.users
+            .iter()
+            .filter_map(|u| u.slack_user_id.clone())
+            .collect()
+    }
+
+    /// Links `slack_user_id` to the user holding `token`, unlinking it from
+    /// anyone else, and uses the token up. Returns the linked user.
+    pub fn link_slack(&mut self, token: &str, slack_user_id: &str) -> Option<DisplayUser> {
+        if token.is_empty() {
+            return None;
+        }
+        if !self.users.iter().any(|u| u.telegram_token == token) {
+            return None;
+        }
+        let mut linked = None;
+        for u in &mut self.users {
+            if u.telegram_token == token {
+                u.slack_user_id = Some(slack_user_id.to_string());
+                u.telegram_token.clear();
+                linked = Some(DisplayUser::from(&*u));
+            } else if u.slack_user_id.as_deref() == Some(slack_user_id) {
+                u.slack_user_id = None;
+            }
+        }
+        linked
     }
 
     pub fn add(&mut self, user: User) -> Result<()> {
@@ -202,4 +242,14 @@ pub fn set_user_chat_id(token: &str, chat_id: i64) -> Result<bool> {
     users.save()?;
     USERS.send_replace(Some(Arc::new(users)));
     Ok(true)
+}
+
+pub fn set_user_slack_id(token: &str, slack_user_id: &str) -> Result<Option<DisplayUser>> {
+    let mut users = Users::load()?;
+    let Some(linked) = users.link_slack(token, slack_user_id) else {
+        return Ok(None);
+    };
+    users.save()?;
+    USERS.send_replace(Some(Arc::new(users)));
+    Ok(Some(linked))
 }

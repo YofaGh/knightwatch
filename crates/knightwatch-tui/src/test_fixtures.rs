@@ -26,6 +26,7 @@ fn info(on: bool) -> Info {
         top_processes: on,
         limit_processes: 5,
         telegram_bot: on,
+        slack_bot: on,
         system_resources: on,
         systemd: on,
         docker: on,

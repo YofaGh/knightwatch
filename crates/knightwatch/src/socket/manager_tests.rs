@@ -9,7 +9,7 @@
 
 //! The manager loop over real TCP clients, driven step by step so the client
 //! map can be checked. Queries, commands, `Shutdown` and event broadcast read
-//! `get_config()`, which unit tests cannot set (finding 21), so only the
+//! `get_config()`, which unit tests cannot set, so only the
 //! config-free paths are here.
 
 use std::time::Duration;
@@ -271,6 +271,7 @@ fn alice() -> crate::config::User {
         password_hash: String::new(),
         telegram_token: String::new(),
         telegram_chat_id: Some(7),
+        slack_user_id: None,
     }
 }
 
@@ -353,7 +354,7 @@ fn users_named(names: &[&str]) -> crate::config::Users {
     }
 }
 
-// finding 23: removing a user from users.json logs their socket clients out
+// removing a user from users.json logs their socket clients out
 #[tokio::test]
 async fn a_user_removed_from_the_file_is_logged_out_on_the_socket() {
     let mut rig = Rig::new();
@@ -421,6 +422,7 @@ async fn logout_clears_the_login_and_the_user() {
     c.set_display_user(DisplayUser {
         username: "alice".into(),
         telegram_chat_id: None,
+        slack_user_id: None,
     });
 
     send(&mut peer, &action(1, SocketAction::Logout)).await;
@@ -486,7 +488,7 @@ async fn event_preferences_do_not_need_a_login() {
 
 #[tokio::test]
 async fn a_request_from_a_client_that_already_left_is_dropped() {
-    // Finding 19: no reply and no log for an unknown client.
+    // no reply and no log for an unknown client.
     let mut rig = Rig::new();
     let (id, mut peer) = rig.connect().await;
     send(&mut peer, &action(1, SocketAction::Logout)).await;

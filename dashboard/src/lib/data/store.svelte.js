@@ -18,6 +18,7 @@ const FALLBACK_INFO = {
   top_processes: false,
   limit_processes: 5,
   telegram_bot: false,
+  slack_bot: false,
   system_resources: false,
   systemd: false,
   docker: false,

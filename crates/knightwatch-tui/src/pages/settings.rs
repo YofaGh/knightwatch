@@ -37,6 +37,7 @@ pub enum Row {
     Threshold(usize),
     Mask(usize),
     Telegram,
+    Slack,
     SignInOut,
     Shutdown,
 }
@@ -64,6 +65,7 @@ pub fn rows(info: &Info) -> Vec<Row> {
         rows.extend((0..MASK.len()).map(Row::Mask));
     }
     rows.push(Row::Telegram);
+    rows.push(Row::Slack);
     if info.auth_enabled || info.shutdown_enabled || commands_possible(info) {
         rows.push(Row::SignInOut);
     }
@@ -78,7 +80,7 @@ const fn section(row: Row) -> &'static str {
         Row::Monitor(_) => "Monitors",
         Row::Threshold(_) => "Alarm thresholds",
         Row::Mask(_) => "Refresh",
-        Row::Telegram | Row::SignInOut | Row::Shutdown => "Server",
+        Row::Telegram | Row::Slack | Row::SignInOut | Row::Shutdown => "Server",
     }
 }
 
@@ -358,6 +360,7 @@ impl SettingsPage {
                 ]
             }
             Row::Telegram => vec![label("Telegram bot"), state(store.info.telegram_bot)],
+            Row::Slack => vec![label("Slack bot"), state(store.info.slack_bot)],
             Row::SignInOut => vec![
                 label(if ctx.can_act { "Sign out" } else { "Sign in" }),
                 dim(if ctx.can_act {

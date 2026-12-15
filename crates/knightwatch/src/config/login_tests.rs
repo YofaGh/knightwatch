@@ -24,6 +24,7 @@ fn users() -> Users {
             password_hash: bcrypt::hash("right", 4).unwrap(),
             telegram_token: "123456".into(),
             telegram_chat_id: None,
+            slack_user_id: None,
         }],
     }
 }

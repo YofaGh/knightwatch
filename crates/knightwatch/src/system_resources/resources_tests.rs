@@ -246,6 +246,7 @@ fn user() -> DisplayUser {
     DisplayUser {
         username: "alice".into(),
         telegram_chat_id: None,
+        slack_user_id: None,
     }
 }
 
@@ -605,7 +606,7 @@ fn plugging_in_clears_the_battery_alarm() {
     assert!(!t.alarms().battery_low.active);
 }
 
-// Finding 56: like the other alarms, the battery clears 5 points past the threshold,
+// like the other alarms, the battery clears 5 points past the threshold,
 // so a reading that flickers around it does not alarm again.
 #[test]
 fn battery_alarm_clears_five_points_above_the_threshold() {

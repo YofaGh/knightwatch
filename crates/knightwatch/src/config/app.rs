@@ -58,6 +58,14 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                     Some(t) => println!("telegram_token = {t}"),
                     None => println!("telegram_token is not set"),
                 },
+                ConfigField::SlackBotToken { .. } => match &config.persistent.slack_bot_token {
+                    Some(t) => println!("slack_bot_token = {t}"),
+                    None => println!("slack_bot_token is not set"),
+                },
+                ConfigField::SlackAppToken { .. } => match &config.persistent.slack_app_token {
+                    Some(t) => println!("slack_app_token = {t}"),
+                    None => println!("slack_app_token is not set"),
+                },
                 ConfigField::WebhookUrls { .. } => {
                     if config.persistent.webhook_urls.is_empty() {
                         println!("no webhook_urls configured");
@@ -84,6 +92,24 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                     } else {
                         println!("No action: provide a value or --clear.");
                     }
+                }
+                ConfigField::SlackBotToken { value, clear } => {
+                    set_token(
+                        &mut persistent,
+                        "slack_bot_token",
+                        |p| &mut p.slack_bot_token,
+                        value.as_ref(),
+                        *clear,
+                    )?;
+                }
+                ConfigField::SlackAppToken { value, clear } => {
+                    set_token(
+                        &mut persistent,
+                        "slack_app_token",
+                        |p| &mut p.slack_app_token,
+                        value.as_ref(),
+                        *clear,
+                    )?;
                 }
                 ConfigField::WebhookUrls { add, remove, clear } => {
                     if *clear {
@@ -123,6 +149,28 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
 }
 
 #[allow(clippy::print_stdout)]
+fn set_token(
+    persistent: &mut PersistentConfig,
+    name: &str,
+    field: fn(&mut PersistentConfig) -> &mut Option<String>,
+    value: Option<&String>,
+    clear: bool,
+) -> Result<()> {
+    if clear {
+        *field(persistent) = None;
+        persistent.save()?;
+        println!("{name} cleared.");
+    } else if let Some(value) = value {
+        *field(persistent) = Some(value.clone());
+        persistent.save()?;
+        println!("{name} updated.");
+    } else {
+        println!("No action: provide a value or --clear.");
+    }
+    Ok(())
+}
+
+#[allow(clippy::print_stdout)]
 fn handle_users_action(action: &UsersAction) -> Result<()> {
     match action {
         UsersAction::Add { username } => {
@@ -136,6 +184,7 @@ fn handle_users_action(action: &UsersAction) -> Result<()> {
                 password_hash,
                 telegram_token: telegram_token.clone(),
                 telegram_chat_id: None,
+                slack_user_id: None,
             })?;
             users.save()?;
             println!("user added: {username}");
@@ -157,7 +206,14 @@ fn handle_users_action(action: &UsersAction) -> Result<()> {
                         Some(_) => "linked",
                         None => "not linked",
                     };
-                    println!("user = {} (telegram: {telegram_status})", user.username);
+                    let slack_status = match user.slack_user_id {
+                        Some(_) => "linked",
+                        None => "not linked",
+                    };
+                    println!(
+                        "user = {} (telegram: {telegram_status}, slack: {slack_status})",
+                        user.username
+                    );
                 }
             }
         }
@@ -171,7 +227,7 @@ fn handle_users_action(action: &UsersAction) -> Result<()> {
             let mut users = Users::load()?;
             let token = users.issue_telegram_token(username)?;
             users.save()?;
-            println!("telegram token for '{username}': {token} (works once)");
+            println!("link token for '{username}': {token} (works once, for Telegram or Slack)");
             if users
                 .find(username)
                 .is_some_and(|u| u.telegram_chat_id.is_some())

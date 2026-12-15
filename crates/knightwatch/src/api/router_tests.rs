@@ -237,7 +237,7 @@ async fn shutdown_is_not_mounted_by_default() {
 
 #[tokio::test]
 async fn shutdown_needs_a_login_even_without_the_auth_flag() {
-    // Finding 18: shutdown follows the command rule, not `--enable-auth`.
+    // shutdown follows the command rule, not `--enable-auth`.
     let (addr, token) = serve_flags(&["--enable-shutdown"]).await;
     assert_eq!(status(addr, "POST", "/api/shutdown").await, 401);
     assert!(!token.is_cancelled());
@@ -286,7 +286,7 @@ async fn command_routes_always_need_auth_even_without_the_auth_flag() {
 
 #[tokio::test]
 async fn command_flags_without_the_tracker_mount_nothing() {
-    // Finding 31: like any disabled feature, the routes are 404, and there is no login.
+    // like any disabled feature, the routes are 404, and there is no login.
     for (flag, path) in [
         ("--allow-system-resources-commands", RESOURCES_COMMAND),
         ("--allow-docker-commands", DOCKER_COMMAND),

@@ -98,12 +98,12 @@ fn only_enabled_monitors_are_listed() {
 #[test]
 fn rows_without_system_keep_the_server_rows() {
     let mut info = crate::test_fixtures::info_all_off();
-    assert_eq!(rows(&info), vec![Row::Telegram]);
+    assert_eq!(rows(&info), vec![Row::Telegram, Row::Slack]);
     info.auth_enabled = true;
     info.shutdown_enabled = true;
     assert_eq!(
         rows(&info),
-        vec![Row::Telegram, Row::SignInOut, Row::Shutdown]
+        vec![Row::Telegram, Row::Slack, Row::SignInOut, Row::Shutdown]
     );
 }
 
@@ -518,6 +518,21 @@ fn telegram_status_is_shown() {
 }
 
 #[test]
+fn slack_status_is_shown() {
+    let mut s = loaded();
+    let line = |s: &Store| {
+        screen(&mut SettingsPage::default(), s)
+            .lines()
+            .find(|l| l.contains("Slack bot"))
+            .unwrap()
+            .to_string()
+    };
+    assert!(line(&s).contains("on"));
+    s.info.slack_bot = false;
+    assert!(line(&s).contains("off"));
+}
+
+#[test]
 fn shutdown_only_when_allowed_and_asks_first() {
     let mut s = loaded();
     s.info.shutdown_enabled = false;
@@ -594,6 +609,7 @@ fn hints_show_only_what_the_row_can_do() {
     assert_eq!(hints(Row::Threshold(2)), vec![Hint("Enter", "edit")]);
     assert_eq!(hints(Row::Mask(0)), vec![Hint("Space", "toggle")]);
     assert!(hints(Row::Telegram).is_empty());
+    assert!(hints(Row::Slack).is_empty());
     set_control(&s, Monitor::Systemd, true, 5000);
     assert_eq!(
         hints(Row::Monitor(Monitor::Systemd))[0],
@@ -806,8 +822,8 @@ fn a_failed_poll_status_is_shown_and_the_row_keeps_its_values() {
 #[test]
 fn enter_never_confirms_a_prompt() {
     let mut app = settings_app();
-    // Five monitors, four thresholds, six refresh items, Telegram and Sign out come first.
-    down(&mut app, 17);
+    // Five monitors, four thresholds, six refresh items, Telegram, Slack and Sign out come first.
+    down(&mut app, 18);
     assert!(send(&mut app, KeyCode::Enter).is_empty());
     assert!(app.confirm.is_some());
     // A held or double-tapped Enter does nothing.
@@ -822,7 +838,7 @@ fn enter_never_confirms_a_prompt() {
 fn esc_and_n_cancel_the_shutdown_prompt() {
     for code in [KeyCode::Esc, KeyCode::Char('n'), KeyCode::Char('N')] {
         let mut app = settings_app();
-        down(&mut app, 17);
+        down(&mut app, 18);
         send(&mut app, KeyCode::Enter);
         assert!(send(&mut app, code).is_empty());
         assert!(app.confirm.is_none());

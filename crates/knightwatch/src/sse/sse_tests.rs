@@ -148,7 +148,7 @@ async fn sse_sends_an_event_stream_named_after_the_event() {
     ));
     let f = s.next("named").await;
     assert_eq!(f.event, "systemd.unit_failed");
-    // `source` is not serialised (finding 1).
+    // `source` is not serialised.
     assert_eq!(
         f.data,
         json!({

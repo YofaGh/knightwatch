@@ -46,6 +46,7 @@ fn user(name: &str) -> User {
         password_hash: "not-a-real-hash".into(),
         telegram_token: format!("token-{name}"),
         telegram_chat_id: None,
+        slack_user_id: None,
     }
 }
 
@@ -242,6 +243,7 @@ fn users_json_shape() {
         password_hash: "h".into(),
         telegram_token: "123456".into(),
         telegram_chat_id: None,
+        slack_user_id: None,
     }]);
     assert_eq!(
         serde_json::to_value(&list).unwrap(),
@@ -249,7 +251,8 @@ fn users_json_shape() {
             "username": "bob",
             "password_hash": "h",
             "telegram_token": "123456",
-            "telegram_chat_id": null
+            "telegram_chat_id": null,
+            "slack_user_id": null
         }]})
     );
 }
@@ -272,7 +275,7 @@ fn users_json_without_users_key_is_rejected() {
 }
 
 #[test]
-fn display_user_copies_only_name_and_chat_id() {
+fn display_user_copies_only_name_and_linked_ids() {
     let mut full = user_with_password("bob", "pw");
     full.telegram_chat_id = Some(42);
     let from_ref = DisplayUser::from(&full);
@@ -280,7 +283,7 @@ fn display_user_copies_only_name_and_chat_id() {
     for display in [from_ref, from_owned] {
         assert_eq!(
             serde_json::to_value(&display).unwrap(),
-            serde_json::json!({"username": "bob", "telegram_chat_id": 42})
+            serde_json::json!({"username": "bob", "telegram_chat_id": 42, "slack_user_id": null})
         );
     }
 }
@@ -290,12 +293,14 @@ fn display_user_display_text() {
     let plain = DisplayUser {
         username: "bob".into(),
         telegram_chat_id: None,
+        slack_user_id: None,
     };
     assert_eq!(plain.to_string(), "bob");
     // the chat id is never shown to users
     let linked = DisplayUser {
         username: "bob".into(),
         telegram_chat_id: Some(-100),
+        slack_user_id: None,
     };
     assert_eq!(linked.to_string(), "bob");
 }
@@ -306,7 +311,7 @@ fn global_users_are_not_loaded_in_tests() {
     assert!(get_users().is_none());
 }
 
-// Finding 24: any `{:?}` of a user or of `Users` must not log the secrets.
+// any `{:?}` of a user or of `Users` must not log the secrets.
 #[test]
 fn user_debug_must_not_print_secrets() {
     let secret = User {
@@ -314,6 +319,7 @@ fn user_debug_must_not_print_secrets() {
         password_hash: "hash-secret-value".into(),
         telegram_token: "99887766".into(),
         telegram_chat_id: None,
+        slack_user_id: None,
     };
     let text = format!("{secret:?}");
     assert!(!text.contains("hash-secret-value"), "{text}");
@@ -437,8 +443,7 @@ fn load_of_the_wrong_shape_is_a_config_error() {
     assert!(text.starts_with("Failed to parse test file"), "{text}");
 }
 
-// An empty file is a parse error, not a default (finding 25 made `save`
-// atomic, so a crash no longer leaves one).
+// An empty file is a parse error, not a default.
 #[test]
 fn load_of_an_empty_file_is_a_parse_error() {
     let dir = tempfile::tempdir().unwrap();
@@ -473,7 +478,7 @@ fn load_ignores_unknown_fields() {
     );
 }
 
-// Finding 25: `users.json` (password hashes, Telegram tokens) is owner-only (0600).
+// `users.json` (password hashes, Telegram tokens) is owner-only (0600).
 #[cfg(unix)]
 #[test]
 fn saved_file_is_private_to_the_owner() {
@@ -486,7 +491,7 @@ fn saved_file_is_private_to_the_owner() {
     assert_eq!(mode & 0o077, 0, "mode is {mode:o}");
 }
 
-// Finding 25: save goes through a temp file that is renamed over the target.
+// save goes through a temp file that is renamed over the target.
 #[test]
 fn save_leaves_no_temp_file_and_replaces_the_old_one() {
     let dir = tempfile::tempdir().unwrap();
@@ -499,7 +504,7 @@ fn save_leaves_no_temp_file_and_replaces_the_old_one() {
     assert_eq!(names.len(), 1, "{names:?}");
 }
 
-// Finding 25: concurrent saves each use their own temp file. With a shared one,
+// concurrent saves each use their own temp file. With a shared one,
 // a save deletes or renames another's half-written file and one of them fails.
 #[test]
 fn concurrent_saves_do_not_clash() {
@@ -559,11 +564,13 @@ fn persistent_config_missing_token_is_none_and_round_trips() {
     assert_eq!(again.webhook_urls, vec!["http://a", "http://b"]);
 }
 
-// Finding 24: Debug must not print the bot token or the webhook urls.
+// Debug must not print the bot token or the webhook urls.
 #[test]
 fn persistent_config_debug_must_not_print_the_bot_token() {
     let config = PersistentConfig {
         telegram_token: Some("123456:SECRET-BOT-TOKEN".into()),
+        slack_bot_token: None,
+        slack_app_token: None,
         webhook_urls: vec!["https://hooks.example/SECRET-HOOK".into()],
     };
     let text = format!("{config:?}");
@@ -613,7 +620,7 @@ fn persistent_config_and_users_use_their_own_files() {
 // CliArgs: defaults and flags
 // ---------------------------------------------------------------------------
 
-// By default the API, TCP and WebSocket servers listen on localhost only (finding 27),
+// By default the API, TCP and WebSocket servers listen on localhost only,
 // authentication is off, and dangerous commands are off.
 #[test]
 fn defaults() {
@@ -785,7 +792,7 @@ fn session_timeouts_zero_applies_to_each_value_separately() {
     assert_eq!(ttl, Duration::from_secs(12 * 3600));
 }
 
-// Finding 26: huge values saturate instead of overflowing.
+// huge values saturate instead of overflowing.
 #[test]
 fn session_timeouts_huge_values_should_not_overflow() {
     let huge = u64::MAX.to_string();
@@ -994,7 +1001,7 @@ fn conflicting_config_options_are_rejected() {
 }
 
 // ---------------------------------------------------------------------------
-// Command flags without their tracker (finding 31)
+// Command flags without their tracker
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -1039,4 +1046,73 @@ fn systemd_commands_without_systemd_are_reported() {
         parse(&["--systemd", "--allow-systemd-commands"]).idle_command_flags(),
         Vec::<&str>::new()
     );
+}
+
+#[test]
+fn users_file_without_slack_fields_loads() {
+    let parsed: Users = serde_json::from_str(
+        r#"{"users":[{"username":"bob","password_hash":"h","telegram_token":"1"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(parsed.users[0].slack_user_id, None);
+}
+
+#[test]
+fn link_slack_uses_the_token_up_and_clears_duplicates() {
+    let alice = user("alice");
+    let mut bob = user("bob");
+    bob.slack_user_id = Some("UY".into());
+    let mut list = users(vec![alice, bob]);
+    // UY links to alice: bob loses it, alice's token is spent
+    let linked = list.link_slack("token-alice", "UY").unwrap();
+    assert_eq!(linked.username, "alice");
+    assert_eq!(
+        list.find("alice").unwrap().slack_user_id.as_deref(),
+        Some("UY")
+    );
+    assert_eq!(list.find("bob").unwrap().slack_user_id, None);
+    assert!(list.link_slack("token-alice", "UZ").is_none());
+    assert_eq!(list.find_by_slack_user_id("UY").unwrap().username, "alice");
+}
+
+#[test]
+fn link_slack_with_unknown_or_empty_token_changes_nothing() {
+    let mut bob = user("bob");
+    bob.slack_user_id = Some("UY".into());
+    bob.telegram_token.clear();
+    let mut list = users(vec![bob]);
+    assert!(list.link_slack("nope", "UX").is_none());
+    // a spent (empty) token must not match the user who spent it
+    assert!(list.link_slack("", "UX").is_none());
+    assert_eq!(
+        list.find("bob").unwrap().slack_user_id.as_deref(),
+        Some("UY")
+    );
+}
+
+#[test]
+fn get_slack_user_ids_collects_only_linked_users_in_order() {
+    let mut a = user("a");
+    a.slack_user_id = Some("U3".into());
+    let b = user("b");
+    let mut c = user("c");
+    c.slack_user_id = Some("U1".into());
+    assert_eq!(users(vec![a, b, c]).get_slack_user_ids(), vec!["U3", "U1"]);
+}
+
+#[test]
+fn persistent_config_without_slack_fields_loads() {
+    let parsed: PersistentConfig = serde_json::from_str(r#"{"telegram_token":"t"}"#).unwrap();
+    assert!(parsed.slack_bot_token.is_none());
+    assert!(parsed.slack_app_token.is_none());
+}
+
+#[test]
+fn persistent_config_debug_hides_slack_tokens() {
+    let config = PersistentConfig {
+        slack_bot_token: Some("xoxb-SECRET".into()),
+        slack_app_token: Some("xapp-SECRET".into()),
+        ..PersistentConfig::default()
+    };
+    assert!(!format!("{config:?}").contains("SECRET"));
 }

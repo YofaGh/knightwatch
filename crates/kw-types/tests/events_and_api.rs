@@ -854,6 +854,7 @@ mod info {
             top_processes: true,
             limit_processes: 10,
             telegram_bot: false,
+            slack_bot: false,
             system_resources: true,
             systemd: false,
             docker: true,
@@ -879,7 +880,7 @@ mod info {
     #[test]
     fn display_has_one_line_per_group() {
         let out = info().to_string();
-        assert_eq!(out.lines().count(), 8, "got:\n{out}");
+        assert_eq!(out.lines().count(), 9, "got:\n{out}");
     }
 
     #[test]
@@ -891,6 +892,7 @@ mod info {
         assert_eq!(value_of(&out, "tracked PIDs:"), "none");
         assert_eq!(value_of(&out, "top processes:"), "true  (limit: 10)");
         assert_eq!(value_of(&out, "telegram bot:"), "false");
+        assert_eq!(value_of(&out, "slack bot:"), "false");
         assert_eq!(
             value_of(&out, "features:"),
             "system_resources=true systemd=false docker=true"
@@ -911,7 +913,7 @@ mod info {
     }
 
     #[test]
-    fn json_has_the_fifteen_keys_clients_rely_on() {
+    fn json_has_the_sixteen_keys_clients_rely_on() {
         let v = serde_json::to_value(info()).unwrap();
         assert_eq!(
             sorted_keys(&v),
@@ -927,6 +929,7 @@ mod info {
                 "limit_processes",
                 "pid",
                 "shutdown_enabled",
+                "slack_bot",
                 "system_resources",
                 "systemd",
                 "telegram_bot",

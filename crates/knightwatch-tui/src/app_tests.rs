@@ -1132,8 +1132,8 @@ fn commands_app() -> App {
 /// Opens the Sign in row of Settings and presses Enter, as a person would.
 fn open_sign_in_from_settings(a: &mut App) {
     a.current = PageId::Settings;
-    // Five monitors, four thresholds, six refresh items and Telegram come first.
-    for _ in 0..16 {
+    // Five monitors, four thresholds, six refresh items, Telegram and Slack come first.
+    for _ in 0..17 {
         press(a, key(KeyCode::Down));
     }
     press(a, key(KeyCode::Enter));

@@ -186,6 +186,7 @@
 
     <Panel title="Server">
       <div class="kv"><span>Telegram bot</span><span>{info?.telegram_bot ? "Running" : "Not running"}</span></div>
+      <div class="kv"><span>Slack bot</span><span>{info?.slack_bot ? "Running" : "Not running"}</span></div>
       <div class="kv"><span>Sign-in</span><span>{signedIn ? "Signed in" : "Not signed in"}</span></div>
       {#if canSignIn || canSignOut}
         <div class="apply">
