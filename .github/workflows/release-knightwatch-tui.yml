@@ -9,7 +9,11 @@ permissions:
   contents: write
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: ci
     uses: ./.github/workflows/_release.yml
     with:
       package: knightwatch-tui

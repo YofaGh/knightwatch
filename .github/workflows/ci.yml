@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+  # The release workflows call this first, so a tag on a failing commit publishes nothing.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Only cancel superseded PR runs, so every master commit keeps a result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  LINUX_DEPS: "libwayland-dev libpipewire-0.3-dev libegl-dev libgbm-dev"
+
+jobs:
+  fmt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  clippy:
+    name: clippy (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ env.LINUX_DEPS }}
+
+      - name: Clippy (workspace, all features)
+        run: cargo clippy --locked --workspace --all-targets --all-features
+
+      # The release lint gate checks this path too; catch it here first.
+      - name: Clippy knightwatch (no default features)
+        if: runner.os == 'Linux'
+        run: cargo clippy --locked -p knightwatch --no-default-features --all-targets
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-14]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ env.LINUX_DEPS }}
+
+      - name: Test (workspace, all features)
+        run: cargo test --locked --workspace --all-features
+
+      # --all-features above always turns on kw-types' `server` feature, so
+      # also build and run kw-types the way a client crate sees it.
+      - name: Test kw-types (default features)
+        run: cargo test --locked -p kw-types
+
+      # The release workflow ships a no-default-features Linux build of
+      # knightwatch, which is a separate compile path.
+      - name: Test knightwatch (no default features)
+        if: runner.os == 'Linux'
+        run: cargo test --locked -p knightwatch --no-default-features
+
+  dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Tests use only node:test, so no npm install is needed.
+      - run: npm test
+        working-directory: dashboard
