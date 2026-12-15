@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [master]
+    paths-ignore: ['**.md']
   pull_request:
+    paths-ignore: ['**.md']
   workflow_dispatch:
   # The release workflows call this first, so a tag on a failing commit publishes nothing.
   workflow_call:
@@ -102,6 +104,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # Tests use only node:test, so no npm install is needed.
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      # Tests import svelte/store, so dependencies must be installed.
+      - run: npm ci
+        working-directory: dashboard
       - run: npm test
         working-directory: dashboard
