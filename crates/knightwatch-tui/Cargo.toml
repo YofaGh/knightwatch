@@ -4,7 +4,6 @@ version = "1.0.1"
 edition = "2024"
 description = "TUI client for Knightwatch"
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 license.workspace = true
 

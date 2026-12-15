@@ -13,7 +13,6 @@ resolver = "2"
 
 [workspace.package]
 authors = ["YofaGh"]
-homepage = "https://github.com/YofaGh/knightwatch"
 repository = "https://github.com/YofaGh/knightwatch"
 license = "Apache-2.0"
 

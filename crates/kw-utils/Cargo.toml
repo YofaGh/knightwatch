@@ -3,7 +3,6 @@ name = "kw-utils"
 version = "1.0.20"
 edition = "2024"
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 license.workspace = true
 
