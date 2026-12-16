@@ -3,7 +3,10 @@
 
 use std::{fmt, io, path::PathBuf};
 
+pub mod asset;
+pub mod extract;
 pub mod release;
+pub mod verify;
 
 #[derive(Debug)]
 pub enum UpdateError {
