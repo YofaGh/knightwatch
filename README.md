@@ -123,6 +123,22 @@ chmod +x knightwatch-headless
 
 Standalone binaries for all supported platforms are on the [Releases page](https://github.com/YofaGh/knightwatch/releases/latest).
 
+### Updating
+
+Each binary can update itself to the latest release:
+
+```bash
+knightwatch update   # then restart knightwatch (or its service)
+kwctl update         # also works inside `kwctl interactive`
+kwtui update         # or "Update kwtui" on the Settings page
+```
+
+Downloads are checked against the release's `.sha256` before anything is replaced. On Linux, `kw-systemd-helper` is updated too when it sits next to `knightwatch`. Homebrew installs are updated with `brew upgrade YofaGh/tap/<name>` instead.
+
+The dashboard's Settings page can also update the server once you're signed in, which needs the server started with `--enable-auth` (or a command flag).
+
+All three check GitHub for a newer release and tell you when one is out; they never install on their own. Turn the server's check off with `knightwatch config set update-check false` or from the dashboard, and the clients' check by setting `KW_NO_UPDATE_CHECK`.
+
 ---
 
 ## Quick Start
