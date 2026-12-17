@@ -75,7 +75,9 @@ pub fn newer(current: &str, latest: &str) -> bool {
 fn client(timeout: Option<Duration>) -> Result<reqwest::Client, UpdateError> {
     let builder = reqwest::Client::builder()
         .user_agent("kw-update")
-        .connect_timeout(Duration::from_secs(10));
+        .connect_timeout(Duration::from_secs(10))
+        // a stalled download fails instead of hanging the update forever
+        .read_timeout(Duration::from_secs(30));
     let builder = match timeout {
         Some(t) => builder.timeout(t),
         None => builder,

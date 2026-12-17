@@ -43,6 +43,8 @@
   // shutdown needs a sign-in like any command, even without --enable-auth
   let anyCommands = $derived(MONITORS.some((m) => info?.[m.flag]) || Boolean(info?.shutdown_enabled));
   let signedIn = $derived(Boolean(store.token));
+  // the server only offers a login when auth or a command flag is on
+  let loginAvailable = $derived(Boolean(info?.auth_enabled) || anyCommands);
   let canSignIn = $derived(!info?.auth_enabled && anyCommands && !signedIn);
   let canSignOut = $derived(signedIn && (info?.auth_enabled || anyCommands));
   let systemAllowed = $derived(canCommand("allow_system_resources_commands"));
@@ -268,8 +270,10 @@
           <button class="btn" type="button" disabled={updating} onclick={runUpdate}>
             {updating ? "Updating" : "Update knightwatch"}
           </button>
-        {:else}
+        {:else if loginAvailable}
           <p class="dim">Sign in to update from here, or run "knightwatch update" on the machine.</p>
+        {:else}
+          <p class="dim">Updating from here needs the server started with --enable-auth. Otherwise, run "knightwatch update" on the machine.</p>
         {/if}
       </div>
     </Panel>

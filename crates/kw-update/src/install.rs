@@ -112,12 +112,15 @@ pub fn discard(staged: &Staged) {
 /// # Errors
 /// `Io` naming the file that couldn't be replaced; temp files are removed.
 pub fn swap(staged: &Staged) -> Result<(), UpdateError> {
+    // The binary first: `self_replace` copies the file again and can run out
+    // of space, while the helper's rename in the same folder can't.
     let result = (|| {
+        let exe = std::env::current_exe().unwrap_or_else(|_| staged.bin.clone());
+        self_replace::self_replace(&staged.bin).map_err(io_err(&exe))?;
         if let Some((temp, target)) = &staged.helper {
             fs::rename(temp, target).map_err(io_err(target))?;
         }
-        let exe = std::env::current_exe().unwrap_or_else(|_| staged.bin.clone());
-        self_replace::self_replace(&staged.bin).map_err(io_err(&exe))
+        Ok(())
     })();
     discard(staged);
     result
