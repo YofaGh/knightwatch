@@ -76,11 +76,22 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                         }
                     }
                 }
+                ConfigField::UpdateCheck { .. } => {
+                    println!("update_check = {}", config.persistent.update_check);
+                }
             }
         }
         ConfigAction::Set { field } => {
             let mut persistent = PersistentConfig::load()?;
             match field {
+                ConfigField::UpdateCheck { value: Some(on) } => {
+                    persistent.update_check = *on;
+                    persistent.save()?;
+                    println!("update_check set to {on}.");
+                }
+                ConfigField::UpdateCheck { value: None } => {
+                    println!("No action: provide true or false.");
+                }
                 ConfigField::TelegramToken { value, clear } => {
                     if *clear {
                         persistent.telegram_token = None;
@@ -245,13 +256,7 @@ fn handle_users_action(action: &UsersAction) -> Result<()> {
 /// `knightwatch update`: replaces this binary with the newest release.
 #[allow(clippy::print_stdout)]
 async fn update() -> Result<()> {
-    let package = kw_update::Package {
-        crate_name: "knightwatch",
-        bin_name: "knightwatch",
-        current_version: env!("CARGO_PKG_VERSION"),
-        headless: cfg!(not(feature = "screenshot")),
-        with_helper: cfg!(target_os = "linux"),
-    };
+    let package = crate::update::PACKAGE;
     let outcome = kw_update::update(&package)
         .await
         .map_err(|e| Error::Other(e.to_string()))?;

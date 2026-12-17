@@ -1,4 +1,4 @@
-#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct PersistentConfig {
     pub telegram_token: Option<String>,
     #[serde(default)]
@@ -7,6 +7,25 @@ pub struct PersistentConfig {
     pub slack_app_token: Option<String>,
     #[serde(default)]
     pub webhook_urls: Vec<String>,
+    /// Check GitHub for a newer knightwatch; on unless turned off.
+    #[serde(default = "on")]
+    pub update_check: bool,
+}
+
+const fn on() -> bool {
+    true
+}
+
+impl Default for PersistentConfig {
+    fn default() -> Self {
+        Self {
+            telegram_token: None,
+            slack_bot_token: None,
+            slack_app_token: None,
+            webhook_urls: vec![],
+            update_check: true,
+        }
+    }
 }
 
 // hand-written so `{:?}` never prints the bot token or webhook urls (Slack and
@@ -27,6 +46,7 @@ impl std::fmt::Debug for PersistentConfig {
                 &self.slack_app_token.as_ref().map(|_| "[redacted]"),
             )
             .field("webhook_urls", &self.webhook_urls.len())
+            .field("update_check", &self.update_check)
             .finish()
     }
 }

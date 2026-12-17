@@ -13,6 +13,7 @@ mod sse;
 mod system_resources;
 mod systemd;
 mod types;
+mod update;
 mod utils;
 mod webhook;
 
@@ -33,6 +34,8 @@ async fn main() -> Result<(), errors::Error> {
     // load users from the users file
     config::load_users()?;
 
+    update::init(config.persistent.update_check);
+
     // initialize subsystems
     //
     // this only creates the channels that interfaces subscribe to;
@@ -50,6 +53,9 @@ async fn main() -> Result<(), errors::Error> {
 
     // pick up users.json changes (CLI edits, linked chats) without a restart
     config::spawn_users_watcher(cancel_token.clone());
+
+    // look for a newer knightwatch at start and once a day, unless turned off
+    tokio::spawn(update::run_check_loop(cancel_token.clone()));
 
     // initialize interfaces
 

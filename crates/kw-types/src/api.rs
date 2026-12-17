@@ -135,3 +135,22 @@ pub struct ContainerTimeoutRequest {
     pub id_or_name: String,
     pub timeout_secs: Option<i32>,
 }
+
+/// What the server knows about knightwatch releases, from `GET /api/update`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateStatus {
+    /// The running version.
+    pub current: String,
+    /// A newer release, once the automatic check has found one.
+    pub latest: Option<String>,
+    /// The version installed from the dashboard; it runs after a restart.
+    pub installed: Option<String>,
+    /// Whether the server checks for new releases on its own.
+    pub check_enabled: bool,
+}
+
+/// Body of `PUT /api/update/check`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct UpdateCheckRequest {
+    pub enabled: bool,
+}

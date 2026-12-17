@@ -1341,3 +1341,17 @@ fn update_result_toasts_and_clears_the_flag() {
     // A failed check can be tried again.
     assert!(a.dispatch(Action::UpdateSelf).contains(&Action::UpdateSelf));
 }
+
+#[test]
+fn a_newer_kwtui_shows_in_the_top_line_until_updated() {
+    let mut a = app();
+    assert!(!top_line(&mut a).contains("available"));
+    a.handle_app_event(AppEvent::UpdateAvailable("2.1.0".to_string()));
+    let line = top_line(&mut a);
+    assert!(line.contains("kwtui 2.1.0 available"), "{line}");
+    a.handle_app_event(AppEvent::UpdateResult(Ok(kw_update::Outcome::Updated {
+        from: "2.0.0".to_string(),
+        to: "2.1.0".to_string(),
+    })));
+    assert!(!top_line(&mut a).contains("available"));
+}

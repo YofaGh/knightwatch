@@ -1,7 +1,7 @@
 //! Replaces the running Knightwatch binary with its newest GitHub release.
 //! Never prints: callers show the returned outcome or error themselves.
 
-use std::{fmt, fs, io, path::PathBuf};
+use std::{fmt, fs, io, path::PathBuf, time::Duration};
 
 mod asset;
 mod extract;
@@ -63,6 +63,52 @@ async fn get(client: &reqwest::Client, url: &str) -> Result<reqwest::Response, U
     }
 }
 
+/// Whether `latest` is a release version above `current`. A `current` that
+/// isn't `x.y.z` counts as older than any release.
+#[must_use]
+pub fn newer(current: &str, latest: &str) -> bool {
+    release::parse_version(latest).is_some_and(|latest| {
+        release::parse_version(current).is_none_or(|current| current < latest)
+    })
+}
+
+fn client(timeout: Option<Duration>) -> Result<reqwest::Client, UpdateError> {
+    let builder = reqwest::Client::builder()
+        .user_agent("kw-update")
+        .connect_timeout(Duration::from_secs(10));
+    let builder = match timeout {
+        Some(t) => builder.timeout(t),
+        None => builder,
+    };
+    builder.build().map_err(network(RELEASES_URL))
+}
+
+/// The newest release of `pkg` when it is newer than the running one.
+async fn newer_release(
+    client: &reqwest::Client,
+    pkg: &Package,
+) -> Result<Option<(String, String)>, UpdateError> {
+    let releases = get(client, RELEASES_URL)
+        .await?
+        .text()
+        .await
+        .map_err(network(RELEASES_URL))?;
+    let (tag, (major, minor, patch)) = release::newest_tag(&releases, pkg.crate_name)?
+        .ok_or_else(|| UpdateError::NoRelease(pkg.crate_name.to_string()))?;
+    let latest = format!("{major}.{minor}.{patch}");
+    Ok(newer(pkg.current_version, &latest).then_some((tag, latest)))
+}
+
+/// The newest version of `pkg` if it is newer than the running one. Only asks
+/// GitHub; nothing is downloaded and the install location is not checked.
+///
+/// # Errors
+/// `UpdateError` when GitHub can't be reached or lists no release for `pkg`.
+pub async fn check(pkg: &Package) -> Result<Option<String>, UpdateError> {
+    let client = client(Some(Duration::from_secs(15)))?;
+    Ok(newer_release(&client, pkg).await?.map(|(_, latest)| latest))
+}
+
 /// Replaces the running binary with the newest release of `pkg`, verified
 /// against the release's `.sha256`. The new version runs after a restart.
 ///
@@ -78,23 +124,12 @@ pub async fn update(pkg: &Package) -> Result<Outcome, UpdateError> {
         })?;
     install::check_location(&exe, pkg.crate_name)?;
 
-    let client = reqwest::Client::builder()
-        .user_agent("kw-update")
-        .build()
-        .map_err(network(RELEASES_URL))?;
-    let releases = get(&client, RELEASES_URL)
-        .await?
-        .text()
-        .await
-        .map_err(network(RELEASES_URL))?;
-    let (tag, latest) = release::newest_tag(&releases, pkg.crate_name)?
-        .ok_or_else(|| UpdateError::NoRelease(pkg.crate_name.to_string()))?;
-    // An unparseable current version is treated as older than any release.
-    if release::parse_version(pkg.current_version).is_some_and(|current| current >= latest) {
+    let client = client(None)?;
+    let Some((tag, latest)) = newer_release(&client, pkg).await? else {
         return Ok(Outcome::UpToDate {
             version: pkg.current_version.to_string(),
         });
-    }
+    };
 
     let target = asset::current_target().ok_or(UpdateError::UnsupportedPlatform)?;
     let asset = asset::asset_name(pkg.bin_name, pkg.headless, target);
@@ -124,10 +159,9 @@ pub async fn update(pkg: &Package) -> Result<Outcome, UpdateError> {
 
     let staged = install::stage(&exe, &bin, helper.as_deref())?;
     install::swap(&staged)?;
-    let (major, minor, patch) = latest;
     Ok(Outcome::Updated {
         from: pkg.current_version.to_string(),
-        to: format!("{major}.{minor}.{patch}"),
+        to: latest,
     })
 }
 

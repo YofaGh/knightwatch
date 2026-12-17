@@ -2,6 +2,7 @@ import { untrack } from "svelte";
 import { apiFetch, auth } from "../api.js";
 import { workloadTypes } from "../routes.js";
 import { buildAttention } from "./attention.js";
+import { getUpdateStatus } from "./commands.js";
 import { createPoller } from "./poller.js";
 import { serverStatus } from "./status.js";
 
@@ -54,6 +55,8 @@ class Store {
   info = $state(null);
   loadedInfo = $state(false);
   infoError = $state(null);
+  /** `GET /api/update`, or null until it loads or when it can't. */
+  update = $state(null);
 
   system = $state(blankSource());
   alarms = $state(blankSource());
@@ -202,6 +205,16 @@ export function startStore() {
     },
   });
   infoPoller.start();
+  refreshUpdate();
+}
+
+/** Reloads what the server knows about releases; a failure just leaves it unknown. */
+export async function refreshUpdate() {
+  try {
+    store.update = await getUpdateStatus();
+  } catch {
+    store.update = null;
+  }
 }
 
 export function stopStore() {

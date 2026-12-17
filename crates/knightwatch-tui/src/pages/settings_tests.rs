@@ -947,3 +947,12 @@ fn losing_permission_mid_edit_refuses_and_keeps_the_field() {
     press(&mut page, &s, KeyCode::Esc);
     assert!(!page.typing());
 }
+
+#[test]
+fn update_row_shows_a_newer_version() {
+    let mut s = loaded();
+    s.update_available = Some("2.1.0".to_string());
+    let text = screen(&mut SettingsPage::default(), &s);
+    let want = format!("{} → 2.1.0 available", env!("CARGO_PKG_VERSION"));
+    assert!(text.contains(&want), "{text}");
+}

@@ -292,6 +292,19 @@ pub fn execute(action: Action, api: &Arc<ApiClient>, tx: &Sender<AppEvent>) {
     }
 }
 
+/// Asks GitHub once whether a newer kwtui exists; says nothing when it can't.
+pub fn spawn_update_check(tx: &Sender<AppEvent>) {
+    if std::env::var_os("KW_NO_UPDATE_CHECK").is_some() {
+        return;
+    }
+    let tx = tx.clone();
+    tokio::spawn(async move {
+        if let Ok(Some(latest)) = kw_update::check(&crate::PACKAGE).await {
+            let _ = tx.send(AppEvent::UpdateAvailable(latest)).await;
+        }
+    });
+}
+
 fn container(kind: ContainerAction, id: String, api: Arc<ApiClient>, tx: &Sender<AppEvent>) {
     match kind {
         ContainerAction::Start => ack(

@@ -303,4 +303,6 @@ pub enum ConfigField {
         )]
         clear: bool,
     },
+    /// Whether the server checks GitHub for a newer knightwatch (true or false)
+    UpdateCheck { value: Option<bool> },
 }

@@ -2,14 +2,17 @@ use axum::{
     Router,
     http::StatusCode,
     middleware,
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use tokio_util::sync::CancellationToken;
 use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer};
 
 use super::{
     end_points::{
-        common::{health, history, info, login, logout, shutdown},
+        common::{
+            health, history, info, install_update, login, logout, set_update_check, shutdown,
+            update_status,
+        },
         docker::{
             docker_pause_poll, docker_resume_poll, docker_set_poll_interval,
             docker_tracker_poll_status, get_docker_container, kill_container,
@@ -56,6 +59,20 @@ fn create_common_router() -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/info", get(info))
+        .route("/update", get(update_status))
+}
+
+/// Installing and the check switch are commands: they need a login, whatever `--enable-auth` says.
+fn create_update_router() -> Router {
+    Router::new()
+        .route(
+            "/update",
+            post(install_update).route_layer(middleware::from_fn(auth_middleware)),
+        )
+        .route(
+            "/update/check",
+            put(set_update_check).route_layer(middleware::from_fn(auth_middleware)),
+        )
 }
 
 fn create_sse_router(auth_layer: bool) -> Router {
@@ -202,7 +219,8 @@ pub fn create_routers(
     let sse_router = create_sse_router(config.args.enable_auth);
     let mut app = Router::new()
         .nest("/api", api_router)
-        .nest("/api", create_common_router());
+        .nest("/api", create_common_router())
+        .nest("/api", create_update_router());
     if super::utils::should_enable_auth(config) {
         app = app.nest("/api/auth", create_auth_router());
     }

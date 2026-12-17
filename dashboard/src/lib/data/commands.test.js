@@ -76,3 +76,32 @@ test("an empty error falls back to the status", async () => {
   reply = new Response("", { status: 500 });
   await assert.rejects(containerCommand("stop", "web"), { message: "HTTP 500" });
 });
+
+const { getUpdateStatus, installUpdate, setUpdateCheck } = await import("./commands.js");
+
+test("getUpdateStatus reads GET /api/update", async () => {
+  reply = json(200, { current: "2.0.0", latest: "2.1.0", installed: null, check_enabled: true });
+  const status = await getUpdateStatus();
+  assert.equal(calls[0].url, "/api/update");
+  assert.equal(calls[0].opts.method ?? "GET", "GET");
+  assert.equal(status.latest, "2.1.0");
+});
+
+test("installUpdate posts and returns the server's message", async () => {
+  reply = new Response("Updated knightwatch 2.0.0 → 2.1.0.", { status: 200 });
+  assert.equal(await installUpdate(), "Updated knightwatch 2.0.0 → 2.1.0.");
+  assert.equal(calls[0].url, "/api/update");
+  assert.equal(calls[0].opts.method, "POST");
+});
+
+test("installUpdate throws the server's error text", async () => {
+  reply = new Response("An update is already running", { status: 409 });
+  await assert.rejects(installUpdate(), /already running/);
+});
+
+test("setUpdateCheck puts the flag", async () => {
+  await setUpdateCheck(false);
+  assert.equal(calls[0].url, "/api/update/check");
+  assert.equal(calls[0].opts.method, "PUT");
+  assert.deepEqual(JSON.parse(calls[0].opts.body), { enabled: false });
+});

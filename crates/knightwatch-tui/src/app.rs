@@ -582,6 +582,12 @@ impl App {
             1 => format!("{SEPARATOR}1 alarm"),
             n => format!("{SEPARATOR}{n} alarms"),
         };
+        let update = store
+            .update_available
+            .as_ref()
+            .map_or_else(String::new, |latest| {
+                format!("{SEPARATOR}kwtui {latest} available")
+            });
 
         let mut spans = vec![Span::styled(
             TITLE,
@@ -591,7 +597,7 @@ impl App {
         )];
         if let Some(host) = store.hostname() {
             // The hostname gets what's left, so the status always stays on screen.
-            let used = format!("{TITLE}{SEPARATOR}{SEPARATOR}{status}{alarms}");
+            let used = format!("{TITLE}{SEPARATOR}{SEPARATOR}{status}{alarms}{update}");
             let room = usize::from(width).saturating_sub(used.chars().count());
             spans.push(Span::raw(format!("{SEPARATOR}{}", one_line(host, room))));
         }
@@ -603,6 +609,7 @@ impl App {
                 .fg(theme::DANGER)
                 .add_modifier(Modifier::BOLD),
         ));
+        spans.push(Span::styled(update, Style::default().fg(theme::ACCENT)));
         Line::from(spans)
     }
 

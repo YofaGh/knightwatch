@@ -6,7 +6,9 @@ use axum::{
 };
 use axum_extra::{TypedHeader, headers};
 
-use kw_types::api::{HealthResponse, LoginRequest, LoginResponse};
+use kw_types::api::{
+    HealthResponse, LoginRequest, LoginResponse, UpdateCheckRequest, UpdateStatus,
+};
 
 use super::super::{session, utils::internal_server_error};
 use crate::{config::LoginOutcome, observability::history};
@@ -16,6 +18,31 @@ pub async fn shutdown(
 ) -> &'static str {
     cancel_token.cancel();
     "Shutting down…"
+}
+
+pub async fn update_status() -> Json<UpdateStatus> {
+    Json(crate::update::status())
+}
+
+pub async fn install_update() -> (StatusCode, String) {
+    match crate::update::install().await {
+        Ok(text) => (StatusCode::OK, text),
+        Err(crate::update::InstallError::Busy) => (
+            StatusCode::CONFLICT,
+            "An update is already running".to_string(),
+        ),
+        Err(crate::update::InstallError::Failed(text)) => (StatusCode::INTERNAL_SERVER_ERROR, text),
+    }
+}
+
+pub async fn set_update_check(Json(body): Json<UpdateCheckRequest>) -> StatusCode {
+    match crate::update::set_enabled(body.enabled) {
+        Ok(()) => StatusCode::NO_CONTENT,
+        Err(e) => {
+            tracing::error!("cannot save update_check: {e}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    }
 }
 
 pub async fn health() -> Json<HealthResponse> {

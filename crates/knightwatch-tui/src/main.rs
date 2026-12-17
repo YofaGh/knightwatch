@@ -171,6 +171,7 @@ async fn main() -> io::Result<()> {
         api.clone(),
         tx.clone(),
     );
+    actions::spawn_update_check(&tx);
 
     // Draw once immediately so there's something on screen before the
     // first event arrives.

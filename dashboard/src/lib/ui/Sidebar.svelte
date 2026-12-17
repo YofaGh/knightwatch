@@ -2,7 +2,7 @@
   import Icon from "./Icon.svelte";
   import { PAGE_LABELS } from "../routes.js";
 
-  let { route, pages, hostname, status, workloadCount, collapsed, ontoggle } = $props();
+  let { route, pages, hostname, status, workloadCount, updateAvailable, collapsed, ontoggle } = $props();
 
   let mainPages = $derived(pages.filter((p) => p !== "settings"));
 
@@ -65,6 +65,9 @@
   >
     <Icon name="settings" />
     {#if !collapsed}<span class="lbl">Settings</span>{/if}
+    {#if updateAvailable}
+      <b class="update" class:dot={collapsed} aria-label="A knightwatch update is available">{collapsed ? "" : "update"}</b>
+    {/if}
   </a>
   <button
     class="item"
@@ -225,6 +228,23 @@
     height: 6px;
     border-radius: 50%;
     background: var(--negative);
+  }
+
+  .update {
+    margin-left: auto;
+    font-weight: 400;
+    font-size: 12px;
+    color: var(--accent);
+  }
+
+  .update.dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
   }
 
   .spacer {

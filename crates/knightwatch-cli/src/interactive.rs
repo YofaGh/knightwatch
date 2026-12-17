@@ -163,7 +163,10 @@ impl rustyline::completion::Completer for SubcommandCompleter {
 
 // ── REPL entry point ──────────────────────────────────────────────────────────
 
-pub async fn run_interactive(api: kw_clients::ApiClient) {
+pub async fn run_interactive(
+    api: kw_clients::ApiClient,
+    mut update_check: Option<crate::update_notice::Pending>,
+) {
     println!(
         "{CYAN}kwctl interactive shell{RESET}  \
          {DIM}(type 'help' for commands, 'exit' to quit){RESET}"
@@ -200,6 +203,7 @@ pub async fn run_interactive(api: kw_clients::ApiClient) {
     let _ = rl.load_history(&hist_path);
 
     loop {
+        crate::update_notice::show_if_ready(&mut update_check);
         let readline = rl.readline("kwctl> ");
         match readline {
             Ok(line) => {

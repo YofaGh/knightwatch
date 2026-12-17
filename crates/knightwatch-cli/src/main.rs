@@ -17,6 +17,7 @@ use colors::{CYAN, DIM, RED, RESET};
 
 mod colors;
 mod interactive;
+mod update_notice;
 
 const PACKAGE: Package = Package {
     crate_name: "knightwatch-cli",
@@ -755,12 +756,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
     let api = ApiClient::new(&cli.url, cli.token);
 
+    let check = update_notice::start(&cli.command);
     if matches!(cli.command, Commands::Interactive) {
-        interactive::run_interactive(api).await;
+        interactive::run_interactive(api, check).await;
         return Ok(());
     }
 
-    dispatch(cli.command, &api).await.map_err(command_error)
+    let result = dispatch(cli.command, &api).await.map_err(command_error);
+    update_notice::finish(check).await;
+    result
 }
 
 #[cfg(test)]

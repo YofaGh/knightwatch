@@ -191,6 +191,8 @@ pub struct Store {
     docker_poll: Feed<()>,
     pub cpu_history: VecDeque<u64>,
     pub mem_history: VecDeque<u64>,
+    /// A newer kwtui release, from the startup check; cleared once updated.
+    pub update_available: Option<String>,
 }
 
 fn push_history(history: &mut VecDeque<u64>, value: f32) {
@@ -223,6 +225,7 @@ impl Store {
             docker_poll: Feed::default(),
             cpu_history: VecDeque::with_capacity(HISTORY_LEN),
             mem_history: VecDeque::with_capacity(HISTORY_LEN),
+            update_available: None,
         }
     }
 
@@ -270,6 +273,8 @@ impl Store {
     /// Files a data event into its feed.
     pub fn apply(&mut self, event: &AppEvent) {
         match event {
+            AppEvent::UpdateAvailable(latest) => self.update_available = Some(latest.clone()),
+            AppEvent::UpdateResult(Ok(_)) => self.update_available = None,
             AppEvent::ScreenImages(_) => self.screens_status.set(()),
             AppEvent::SystemSnapshot(snap) => {
                 push_history(&mut self.cpu_history, snap.cpu.usage_percent);

@@ -66,3 +66,13 @@ fn describe_says_what_happened_and_to_restart() {
         "kwtui 2.0.0 is already up to date"
     );
 }
+
+#[test]
+fn newer_compares_numerically_and_treats_odd_current_as_old() {
+    assert!(newer("2.0.0", "2.1.0"));
+    assert!(newer("2.0.9", "2.0.10"));
+    assert!(!newer("2.0.10", "2.0.9"));
+    assert!(!newer("2.1.0", "2.1.0"));
+    assert!(newer("dev", "2.1.0"));
+    assert!(!newer("2.0.0", "2.1.0-rc1"));
+}

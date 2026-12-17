@@ -374,7 +374,16 @@ impl SettingsPage {
                 }),
             ],
             Row::Shutdown => vec![label("Shut down"), dim("asks first")],
-            Row::UpdateSelf => vec![label("Update kwtui"), dim(env!("CARGO_PKG_VERSION"))],
+            Row::UpdateSelf => {
+                let mut spans = vec![label("Update kwtui"), dim(env!("CARGO_PKG_VERSION"))];
+                if let Some(latest) = &store.update_available {
+                    spans.push(Span::styled(
+                        format!(" → {latest} available"),
+                        Style::default().fg(theme::ACCENT),
+                    ));
+                }
+                spans
+            }
         };
         if self.selected == Some(row) {
             for span in &mut line {

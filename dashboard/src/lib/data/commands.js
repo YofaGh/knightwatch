@@ -1,21 +1,24 @@
 import { apiFetch } from "../api.js";
 
-async function post(url, body) {
-  const opts = { method: "POST" };
+/** Sends a command; resolves to the response text, throws the server's error text. */
+async function send(method, url, body) {
+  const opts = { method };
   if (body !== undefined) {
     opts.headers = { "Content-Type": "application/json" };
     opts.body = JSON.stringify(body);
   }
   const r = await apiFetch(url, opts);
-  if (r.ok) return;
-  // The server answers errors with either plain text or a JSON message.
   const text = await r.text().catch(() => "");
+  if (r.ok) return text;
+  // The server answers errors with either plain text or a JSON message.
   let message = text;
   try {
     message = JSON.parse(text).message ?? text;
   } catch {}
   throw new Error(message || `HTTP ${r.status}`);
 }
+
+const post = (url, body) => send("POST", url, body);
 
 export const containerCommand = (action, idOrName) =>
   post(`/api/docker/${action}-container`, { id_or_name: idOrName });
@@ -39,3 +42,11 @@ export async function setPollInterval(monitor, ms) {
 export const setThresholds = (thresholds) => post("/api/resources/thresholds", thresholds);
 export const setRefreshMask = (mask) => post("/api/resources/refresh-mask", mask);
 export const shutdownServer = () => post("/api/shutdown");
+
+export async function getUpdateStatus() {
+  const r = await apiFetch("/api/update");
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export const installUpdate = () => post("/api/update");
+export const setUpdateCheck = (enabled) => send("PUT", "/api/update/check", { enabled });
