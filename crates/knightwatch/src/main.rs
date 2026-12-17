@@ -13,6 +13,7 @@ mod sse;
 mod system_resources;
 mod systemd;
 mod types;
+mod update;
 mod utils;
 mod webhook;
 
@@ -24,13 +25,16 @@ async fn main() -> Result<(), errors::Error> {
     // build the config from command line arguments and the persistent config file
     let config = config::init_config()?;
 
+    // if a subcommand was passed, run it and exit without starting the server;
+    // subcommands read users.json themselves, so a broken one can't block `update`
+    if let Some(action) = config.args.command.as_ref() {
+        return config::handle_command(action).await;
+    }
+
     // load users from the users file
     config::load_users()?;
 
-    // if a subcommand was passed, run it and exit without starting the server
-    if let Some(action) = config.args.command.as_ref() {
-        return config::handle_command(action);
-    }
+    update::init(config.persistent.update_check);
 
     // initialize subsystems
     //
@@ -49,6 +53,9 @@ async fn main() -> Result<(), errors::Error> {
 
     // pick up users.json changes (CLI edits, linked chats) without a restart
     config::spawn_users_watcher(cancel_token.clone());
+
+    // look for a newer knightwatch at start and once a day, unless turned off
+    tokio::spawn(update::run_check_loop(cancel_token.clone()));
 
     // initialize interfaces
 

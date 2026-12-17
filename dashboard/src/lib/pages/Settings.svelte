@@ -3,8 +3,14 @@
   import { auth } from "../api.js";
   import Panel from "../ui/Panel.svelte";
   import PollControls from "../ui/PollControls.svelte";
-  import { setRefreshMask, setThresholds, shutdownServer } from "../data/commands.js";
-  import { canCommand, getJson, store } from "../data/store.svelte.js";
+  import {
+    installUpdate,
+    setRefreshMask,
+    setThresholds,
+    setUpdateCheck,
+    shutdownServer,
+  } from "../data/commands.js";
+  import { canCommand, getJson, refreshUpdate, store } from "../data/store.svelte.js";
 
   let { onsignin } = $props();
 
@@ -37,6 +43,8 @@
   // shutdown needs a sign-in like any command, even without --enable-auth
   let anyCommands = $derived(MONITORS.some((m) => info?.[m.flag]) || Boolean(info?.shutdown_enabled));
   let signedIn = $derived(Boolean(store.token));
+  // the server only offers a login when auth or a command flag is on
+  let loginAvailable = $derived(Boolean(info?.auth_enabled) || anyCommands);
   let canSignIn = $derived(!info?.auth_enabled && anyCommands && !signedIn);
   let canSignOut = $derived(signedIn && (info?.auth_enabled || anyCommands));
   let systemAllowed = $derived(canCommand("allow_system_resources_commands"));
@@ -51,6 +59,50 @@
 
   let shuttingDown = $state(false);
   let shutdownError = $state(null);
+
+  let update = $derived(store.update);
+  let updateLine = $derived(
+    !update
+      ? null
+      : update.installed
+        ? `${update.installed} installed, restart knightwatch to run it`
+        : update.latest
+          ? `${update.latest} available`
+          : update.check_enabled
+            ? "Up to date"
+            : "Automatic check is off",
+  );
+  let updating = $state(false);
+  let updateMessage = $state(null);
+  let updateError = $state(null);
+  let checkError = $state(null);
+
+  onMount(refreshUpdate);
+
+  async function runUpdate() {
+    updating = true;
+    updateMessage = null;
+    updateError = null;
+    try {
+      updateMessage = await installUpdate();
+    } catch (e) {
+      // The server keeps downloading after a request timeout; the status shows when it's done.
+      updateError = e.message === "HTTP 408" ? "Still updating. Check back in a minute." : e.message;
+    } finally {
+      updating = false;
+      refreshUpdate();
+    }
+  }
+
+  async function toggleCheck(event) {
+    checkError = null;
+    try {
+      await setUpdateCheck(event.currentTarget.checked);
+    } catch (e) {
+      checkError = e.message;
+    }
+    refreshUpdate();
+  }
 
   onMount(async () => {
     if (!info?.system_resources) return;
@@ -197,6 +249,33 @@
           {/if}
         </div>
       {/if}
+    </Panel>
+
+    <Panel title="Updates">
+      <div class="kv"><span>knightwatch {update?.current ?? ""}</span><span>{updateLine ?? "Unknown"}</span></div>
+      <label class="check">
+        <input
+          type="checkbox"
+          disabled={!signedIn || !update}
+          checked={update?.check_enabled ?? false}
+          onchange={toggleCheck}
+        />
+        <span>Check for updates automatically</span>
+      </label>
+      {#if checkError}<p class="error" role="alert">{checkError}</p>{/if}
+      {#if updateMessage}<p class="dim">{updateMessage}</p>{/if}
+      {#if updateError}<p class="error" role="alert">{updateError}</p>{/if}
+      <div class="apply">
+        {#if signedIn}
+          <button class="btn" type="button" disabled={updating} onclick={runUpdate}>
+            {updating ? "Updating" : "Update knightwatch"}
+          </button>
+        {:else if loginAvailable}
+          <p class="dim">Sign in to update from here, or run "knightwatch update" on the machine.</p>
+        {:else}
+          <p class="dim">Updating from here needs the server started with --enable-auth. Otherwise, run "knightwatch update" on the machine.</p>
+        {/if}
+      </div>
     </Panel>
 
     {#if info?.shutdown_enabled}

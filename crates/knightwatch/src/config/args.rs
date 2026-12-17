@@ -238,6 +238,8 @@ pub enum Command {
         #[command(subcommand)]
         action: UsersAction,
     },
+    /// Update knightwatch to the newest release
+    Update,
 }
 
 #[derive(Subcommand, Debug)]
@@ -301,4 +303,6 @@ pub enum ConfigField {
         )]
         clear: bool,
     },
+    /// Whether the server checks GitHub for a newer knightwatch (true or false)
+    UpdateCheck { value: Option<bool> },
 }

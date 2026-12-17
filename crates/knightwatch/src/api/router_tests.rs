@@ -360,3 +360,14 @@ async fn security_headers_are_on_every_reply() {
         );
     }
 }
+
+// ───────────────────────── Update ─────────────────────────
+
+#[tokio::test]
+async fn update_status_is_readable_and_changes_need_a_login() {
+    let (addr, _) = serve_flags(&[]).await;
+    assert_eq!(status(addr, "GET", "/api/update").await, 200);
+    assert_eq!(status(addr, "POST", "/api/update").await, 401);
+    assert_eq!(status(addr, "PUT", "/api/update/check").await, 401);
+    assert_eq!(status(addr, "GET", "/api/update/check").await, 405);
+}

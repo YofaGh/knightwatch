@@ -40,6 +40,7 @@ pub enum Row {
     Slack,
     SignInOut,
     Shutdown,
+    UpdateSelf,
 }
 
 /// Whether the server allows any command, which always needs a token.
@@ -72,6 +73,7 @@ pub fn rows(info: &Info) -> Vec<Row> {
     if info.shutdown_enabled {
         rows.push(Row::Shutdown);
     }
+    rows.push(Row::UpdateSelf);
     rows
 }
 
@@ -81,6 +83,7 @@ const fn section(row: Row) -> &'static str {
         Row::Threshold(_) => "Alarm thresholds",
         Row::Mask(_) => "Refresh",
         Row::Telegram | Row::Slack | Row::SignInOut | Row::Shutdown => "Server",
+        Row::UpdateSelf => "kwtui",
     }
 }
 
@@ -264,6 +267,7 @@ impl SettingsPage {
                     .to_string(),
                 action: Action::Shutdown,
             },
+            Row::UpdateSelf => Outcome::Run(Action::UpdateSelf),
             _ => Outcome::Ignored,
         }
     }
@@ -370,6 +374,16 @@ impl SettingsPage {
                 }),
             ],
             Row::Shutdown => vec![label("Shut down"), dim("asks first")],
+            Row::UpdateSelf => {
+                let mut spans = vec![label("Update kwtui"), dim(env!("CARGO_PKG_VERSION"))];
+                if let Some(latest) = &store.update_available {
+                    spans.push(Span::styled(
+                        format!(" → {latest} available"),
+                        Style::default().fg(theme::ACCENT),
+                    ));
+                }
+                spans
+            }
         };
         if self.selected == Some(row) {
             for span in &mut line {
@@ -561,6 +575,7 @@ impl Page for SettingsPage {
                 if ctx.can_act { "sign out" } else { "sign in" },
             )],
             Row::Shutdown if can_shutdown(ctx) => vec![Hint("Enter", "shut down")],
+            Row::UpdateSelf => vec![Hint("Enter", "update")],
             _ => vec![],
         }
     }
@@ -571,7 +586,10 @@ impl Page for SettingsPage {
             Hint("PgUp, PgDn", "Move a page"),
             Hint("Space", "Pause or resume, or switch a refresh item"),
             Hint("+ -", "Change a monitor's interval by 500 ms"),
-            Hint("Enter", "Edit a threshold, sign in or out, shut down"),
+            Hint(
+                "Enter",
+                "Edit a threshold, sign in or out, shut down, update kwtui",
+            ),
             Hint("Esc", "Cancel a threshold edit"),
         ]
     }

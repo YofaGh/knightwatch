@@ -25,6 +25,7 @@ ratatui-image = { version = "11.0.6", default-features = false, features = [
 image = "0.25.10"
 kw-clients = { path = "../kw-clients" }
 kw-types = { path = "../kw-types" }
+kw-update = { path = "../kw-update" }
 kw-utils = { path = "../kw-utils" }
 
 [lints]

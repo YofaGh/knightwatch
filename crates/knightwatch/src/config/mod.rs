@@ -12,11 +12,13 @@ mod config_tests;
 mod login_tests;
 
 #[cfg(test)]
-pub use {args::CliArgs, persistent::PersistentConfig};
+pub use args::CliArgs;
+pub use persistent::PersistentConfig;
 
 pub use app::{AppConfig, get_config, handle_command, init_config};
 pub use login::{FailedLogins, LoginOutcome, login};
 pub use paths::log_dir;
+pub use store::JsonStore;
 pub use users::{
     DisplayUser, Users, get_users, load_users, set_user_chat_id, set_user_slack_id,
     spawn_users_watcher, subscribe_users,

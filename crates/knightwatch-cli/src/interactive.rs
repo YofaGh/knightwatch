@@ -10,10 +10,11 @@ use std::borrow::Cow;
 use crate::colors::{CYAN, DIM, RED, RESET, YELLOW};
 
 /// All top-level subcommand names, used for tab-completion.
-const SUBCOMMANDS: &[&str] = &[
+pub const SUBCOMMANDS: &[&str] = &[
     "health",
     "info",
     "shutdown",
+    "watch",
     "login",
     "logout",
     "screenshot",
@@ -79,6 +80,7 @@ const SUBCOMMANDS: &[&str] = &[
     "docker-poll-resume",
     "docker-poll-interval",
     // meta
+    "update",
     "help",
     "exit",
     "quit",
@@ -161,7 +163,10 @@ impl rustyline::completion::Completer for SubcommandCompleter {
 
 // ── REPL entry point ──────────────────────────────────────────────────────────
 
-pub async fn run_interactive(api: kw_clients::ApiClient) {
+pub async fn run_interactive(
+    api: kw_clients::ApiClient,
+    mut update_check: Option<crate::update_notice::Pending>,
+) {
     println!(
         "{CYAN}kwctl interactive shell{RESET}  \
          {DIM}(type 'help' for commands, 'exit' to quit){RESET}"
@@ -198,6 +203,7 @@ pub async fn run_interactive(api: kw_clients::ApiClient) {
     let _ = rl.load_history(&hist_path);
 
     loop {
+        crate::update_notice::show_if_ready(&mut update_check);
         let readline = rl.readline("kwctl> ");
         match readline {
             Ok(line) => {
@@ -267,6 +273,7 @@ pub async fn run_interactive(api: kw_clients::ApiClient) {
 fn print_help() {
     const SECTIONS: &[(&str, &[&str])] = &[
         ("common", &["health", "info", "shutdown"]),
+        ("kwctl", &["update"]),
         ("auth", &["login -u USER -p PASS", "logout"]),
         (
             "events",

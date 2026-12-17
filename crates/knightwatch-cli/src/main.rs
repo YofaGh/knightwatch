@@ -11,11 +11,21 @@ use kw_types::{
     process::{ProcessSignal, ProcessesSortKey},
     systemd::ServiceAction,
 };
+use kw_update::Package;
 
 use colors::{CYAN, DIM, RED, RESET};
 
 mod colors;
 mod interactive;
+mod update_notice;
+
+const PACKAGE: Package = Package {
+    crate_name: "knightwatch-cli",
+    bin_name: "kwctl",
+    current_version: env!("CARGO_PKG_VERSION"),
+    headless: false,
+    with_helper: false,
+};
 
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum WatchStream {
@@ -47,6 +57,8 @@ struct Cli {
 enum Commands {
     // ── Interactive ────────────────────────────────────────────────────────
     Interactive,
+    /// Update kwctl to the newest release
+    Update,
     // ── Common ────────────────────────────────────────────────────────────
     /// Check server health
     Health,
@@ -668,6 +680,10 @@ async fn dispatch(command: Commands, api: &ApiClient) -> Result<(), Box<dyn Erro
             api.docker_poll_interval(interval_ms).await?;
             ok();
         }
+        Commands::Update => {
+            let outcome = kw_update::update(&PACKAGE).await?;
+            println!("{}", kw_update::describe(&PACKAGE, &outcome));
+        }
         Commands::Interactive => {
             // Handled before dispatch is called — should never reach here.
         }
@@ -740,12 +756,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
     let api = ApiClient::new(&cli.url, cli.token);
 
+    let check = update_notice::start(&cli.command);
     if matches!(cli.command, Commands::Interactive) {
-        interactive::run_interactive(api).await;
+        interactive::run_interactive(api, check).await;
         return Ok(());
     }
 
-    dispatch(cli.command, &api).await.map_err(command_error)
+    let result = dispatch(cli.command, &api).await.map_err(command_error);
+    update_notice::finish(check).await;
+    result
 }
 
 #[cfg(test)]

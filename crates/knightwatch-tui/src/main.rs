@@ -25,6 +25,14 @@ use crossterm::{
 use ratatui_image::picker::Picker;
 use std::io;
 
+const PACKAGE: kw_update::Package = kw_update::Package {
+    crate_name: "knightwatch-tui",
+    bin_name: "kwtui",
+    current_version: env!("CARGO_PKG_VERSION"),
+    headless: false,
+    with_helper: false,
+};
+
 /// Cleanly leaves raw mode / the alternate screen. Called on the normal
 /// quit path as well as the early-quit-from-connect-screen path, so both
 /// restore the terminal the same way.
@@ -32,6 +40,21 @@ fn restore_terminal() -> io::Result<()> {
     disable_raw_mode()?;
     execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
     Ok(())
+}
+
+/// `kwtui update`, in the plain terminal before raw mode starts.
+#[allow(clippy::print_stdout, clippy::print_stderr, clippy::exit)]
+async fn update_and_exit() -> ! {
+    match kw_update::update(&PACKAGE).await {
+        Ok(outcome) => {
+            println!("{}", kw_update::describe(&PACKAGE, &outcome));
+            std::process::exit(0)
+        }
+        Err(e) => {
+            eprintln!("Error: {e}");
+            std::process::exit(1)
+        }
+    }
 }
 
 #[allow(clippy::print_stdout)]
@@ -43,6 +66,9 @@ async fn main() -> io::Result<()> {
     {
         println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
         return Ok(());
+    }
+    if std::env::args().nth(1).as_deref() == Some("update") {
+        update_and_exit().await;
     }
 
     enable_raw_mode()?;
@@ -145,6 +171,7 @@ async fn main() -> io::Result<()> {
         api.clone(),
         tx.clone(),
     );
+    actions::spawn_update_check(&tx);
 
     // Draw once immediately so there's something on screen before the
     // first event arrives.

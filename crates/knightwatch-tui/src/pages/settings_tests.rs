@@ -99,13 +99,40 @@ fn only_enabled_monitors_are_listed() {
 #[test]
 fn rows_without_system_keep_the_server_rows() {
     let mut info = crate::test_fixtures::info_all_off();
-    assert_eq!(rows(&info), vec![Row::Telegram, Row::Slack]);
+    assert_eq!(
+        rows(&info),
+        vec![Row::Telegram, Row::Slack, Row::UpdateSelf]
+    );
     info.auth_enabled = true;
     info.shutdown_enabled = true;
     assert_eq!(
         rows(&info),
-        vec![Row::Telegram, Row::Slack, Row::SignInOut, Row::Shutdown]
+        vec![
+            Row::Telegram,
+            Row::Slack,
+            Row::SignInOut,
+            Row::Shutdown,
+            Row::UpdateSelf
+        ]
     );
+}
+
+#[test]
+fn update_row_is_always_last_and_enter_runs_update() {
+    let s = loaded();
+    assert_eq!(rows(&s.info).last(), Some(&Row::UpdateSelf));
+    assert_eq!(rows(&info_all_off()).last(), Some(&Row::UpdateSelf));
+    // Signed out too: it updates this program, not the server.
+    for can_act in [false, true] {
+        let mut page = on(Row::UpdateSelf);
+        assert_eq!(
+            action(page.key(key(KeyCode::Enter), &ctx(&s, can_act))),
+            Action::UpdateSelf
+        );
+    }
+    let text = screen(&mut SettingsPage::default(), &s);
+    assert!(text.contains("Update kwtui"), "{text}");
+    assert!(text.contains(env!("CARGO_PKG_VERSION")), "{text}");
 }
 
 #[test]
@@ -919,4 +946,13 @@ fn losing_permission_mid_edit_refuses_and_keeps_the_field() {
     assert!(screen_for(&mut page, &s, false, 80, 40).contains("Sign in to change thresholds"));
     press(&mut page, &s, KeyCode::Esc);
     assert!(!page.typing());
+}
+
+#[test]
+fn update_row_shows_a_newer_version() {
+    let mut s = loaded();
+    s.update_available = Some("2.1.0".to_string());
+    let text = screen(&mut SettingsPage::default(), &s);
+    let want = format!("{} → 2.1.0 available", env!("CARGO_PKG_VERSION"));
+    assert!(text.contains(&want), "{text}");
 }

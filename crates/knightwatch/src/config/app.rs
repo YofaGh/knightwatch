@@ -41,10 +41,11 @@ pub fn init_config() -> Result<&'static AppConfig> {
     Ok(get_config())
 }
 
-pub fn handle_command(command: &Command) -> Result<()> {
+pub async fn handle_command(command: &Command) -> Result<()> {
     match command {
         Command::Config { action } => handle_config_action(action),
         Command::Users { action } => handle_users_action(action),
+        Command::Update => update().await,
     }
 }
 
@@ -75,11 +76,22 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                         }
                     }
                 }
+                ConfigField::UpdateCheck { .. } => {
+                    println!("update_check = {}", config.persistent.update_check);
+                }
             }
         }
         ConfigAction::Set { field } => {
             let mut persistent = PersistentConfig::load()?;
             match field {
+                ConfigField::UpdateCheck { value: Some(on) } => {
+                    persistent.update_check = *on;
+                    persistent.save()?;
+                    println!("update_check set to {on}.");
+                }
+                ConfigField::UpdateCheck { value: None } => {
+                    println!("No action: provide true or false.");
+                }
                 ConfigField::TelegramToken { value, clear } => {
                     if *clear {
                         persistent.telegram_token = None;
@@ -238,5 +250,16 @@ fn handle_users_action(action: &UsersAction) -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+/// `knightwatch update`: replaces this binary with the newest release.
+#[allow(clippy::print_stdout)]
+async fn update() -> Result<()> {
+    let package = crate::update::PACKAGE;
+    let outcome = kw_update::update(&package)
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?;
+    println!("{}", kw_update::describe(&package, &outcome));
     Ok(())
 }

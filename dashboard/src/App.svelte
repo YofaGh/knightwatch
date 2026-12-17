@@ -86,6 +86,7 @@
         {hostname}
         status={store.status}
         workloadCount={store.attention.workloadCount}
+        updateAvailable={Boolean(store.update?.latest && !store.update?.installed)}
         {collapsed}
         ontoggle={toggleSidebar}
       />

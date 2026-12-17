@@ -546,6 +546,28 @@ fn persistent_config_default_is_empty() {
     let config = PersistentConfig::default();
     assert!(config.telegram_token.is_none());
     assert!(config.webhook_urls.is_empty());
+    assert!(config.update_check);
+}
+
+#[test]
+fn update_check_is_on_unless_the_file_turns_it_off() {
+    let parsed: PersistentConfig = serde_json::from_str(r#"{"telegram_token":"t"}"#).unwrap();
+    assert!(parsed.update_check);
+    let parsed: PersistentConfig = serde_json::from_str(r#"{"update_check":false}"#).unwrap();
+    assert!(!parsed.update_check);
+}
+
+#[test]
+fn config_set_update_check_parses() {
+    match parse(&["config", "set", "update-check", "false"]).command {
+        Some(Command::Config {
+            action:
+                ConfigAction::Set {
+                    field: ConfigField::UpdateCheck { value },
+                },
+        }) => assert_eq!(value, Some(false)),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
@@ -573,6 +595,7 @@ fn persistent_config_debug_must_not_print_the_bot_token() {
         slack_bot_token: None,
         slack_app_token: None,
         webhook_urls: vec!["https://hooks.example/SECRET-HOOK".into()],
+        update_check: true,
     };
     let text = format!("{config:?}");
     assert!(!text.contains("SECRET-BOT-TOKEN"), "{text}");
@@ -857,6 +880,11 @@ fn systemd_helpers_follow_the_platform() {
 // ---------------------------------------------------------------------------
 // CliArgs: subcommands
 // ---------------------------------------------------------------------------
+
+#[test]
+fn update_subcommand() {
+    assert!(matches!(parse(&["update"]).command, Some(Command::Update)));
+}
 
 #[test]
 fn users_subcommands() {
