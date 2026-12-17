@@ -111,6 +111,8 @@ pub struct App {
     /// The last draw showed the "window too small" message.
     too_small: bool,
     toast_seq: u64,
+    /// An update check is running; another press waits for it.
+    pub updating: bool,
     last_login: Option<Instant>,
     /// The page last shown, to tell a page its user has left.
     shown: PageId,
@@ -143,6 +145,7 @@ impl App {
             page_hits: vec![],
             too_small: false,
             toast_seq: 0,
+            updating: false,
             last_login: None,
             shown: PageId::Overview,
         };
@@ -215,6 +218,19 @@ impl App {
             AppEvent::OlderEvents { generation, result } => {
                 self.pages.events.on_older(generation, result);
                 vec![]
+            }
+            AppEvent::UpdateResult(result) => {
+                self.updating = false;
+                match result {
+                    Ok(kw_update::Outcome::UpToDate { version }) => {
+                        self.show_toast(format!("kwtui {version} is up to date"), false)
+                    }
+                    Ok(kw_update::Outcome::Updated { from, to }) => self.show_toast(
+                        format!("Updated kwtui {from} → {to}, restart kwtui to use it"),
+                        false,
+                    ),
+                    Err(e) => self.show_toast(format!("update failed: {e}"), true),
+                }
             }
             AppEvent::ToastExpired(seq) => {
                 if self.toast.as_ref().is_some_and(|t| t.seq == seq) {
@@ -398,6 +414,15 @@ impl App {
     /// Does the part of `action` that can't wait for the server, and passes it on.
     fn dispatch(&mut self, action: Action) -> Vec<Action> {
         match &action {
+            Action::UpdateSelf => {
+                if self.updating {
+                    return vec![];
+                }
+                self.updating = true;
+                let mut actions = self.show_toast("Checking for updates…".to_string(), false);
+                actions.push(action);
+                return actions;
+            }
             Action::Pause(monitor) => self.control(*monitor).paused = true,
             Action::Resume(monitor) => self.control(*monitor).paused = false,
             Action::SetInterval(monitor, ms) => self.control(*monitor).interval_ms = *ms,
@@ -474,6 +499,11 @@ impl App {
                 (format!("{label} failed: {}", error.message), true)
             }
         };
+        self.show_toast(text, is_err)
+    }
+
+    /// Shows `text` and returns the action that clears it later.
+    fn show_toast(&mut self, text: String, is_err: bool) -> Vec<Action> {
         self.toast_seq = self.toast_seq.saturating_add(1);
         self.toast = Some(Toast {
             seq: self.toast_seq,

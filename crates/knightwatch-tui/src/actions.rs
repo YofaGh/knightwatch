@@ -115,6 +115,8 @@ pub enum Action {
     },
     Logout,
     Shutdown,
+    /// Update this kwtui binary, not the server.
+    UpdateSelf,
     ExpireToast(u64),
 }
 
@@ -269,6 +271,15 @@ pub fn execute(action: Action, api: &Arc<ApiClient>, tx: &Sender<AppEvent>) {
             tokio::spawn(async move {
                 let result = api.shutdown().await.map(|_| ()).map_err(|e| e.to_string());
                 let _ = tx.send(AppEvent::ShutdownResult(result)).await;
+            });
+        }
+        Action::UpdateSelf => {
+            let tx = tx.clone();
+            tokio::spawn(async move {
+                let result = kw_update::update(&crate::PACKAGE)
+                    .await
+                    .map_err(|e| e.to_string());
+                let _ = tx.send(AppEvent::UpdateResult(result)).await;
             });
         }
         Action::ExpireToast(seq) => {

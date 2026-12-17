@@ -85,6 +85,9 @@ pub enum AppEvent {
     /// result of the shutdown request.
     ShutdownResult(Result<(), String>),
 
+    /// Result of `kwtui update`, run from the Settings page.
+    UpdateResult(Result<kw_update::Outcome, String>),
+
     /// Sent after a background poll-status check updates a `PollControl`
     /// in place. Carries no data: the shared `PollControl` is already
     /// updated by the time this arrives.

@@ -1300,3 +1300,44 @@ fn enter_twice_from_overview_runs_nothing() {
         assert!(!press(&mut a, key(KeyCode::Enter)).is_empty() || a.confirm.is_some());
     }
 }
+
+#[test]
+fn second_update_press_while_running_is_ignored() {
+    let mut a = app();
+    let first = a.dispatch(Action::UpdateSelf);
+    assert!(first.contains(&Action::UpdateSelf));
+    assert_eq!(a.toast.as_ref().unwrap().text, "Checking for updates…");
+    let second = a.dispatch(Action::UpdateSelf);
+    assert!(!second.contains(&Action::UpdateSelf));
+}
+
+#[test]
+fn update_result_toasts_and_clears_the_flag() {
+    let mut a = app();
+    a.dispatch(Action::UpdateSelf);
+    let actions = a.handle_app_event(AppEvent::UpdateResult(Ok(kw_update::Outcome::Updated {
+        from: "2.0.0".to_string(),
+        to: "2.1.0".to_string(),
+    })));
+    let toast = a.toast.as_ref().unwrap();
+    assert_eq!(
+        toast.text,
+        "Updated kwtui 2.0.0 → 2.1.0, restart kwtui to use it"
+    );
+    assert!(!toast.is_err);
+    assert_eq!(actions, vec![Action::ExpireToast(toast.seq)]);
+    assert!(!a.updating);
+
+    a.handle_app_event(AppEvent::UpdateResult(Ok(kw_update::Outcome::UpToDate {
+        version: "2.0.0".to_string(),
+    })));
+    assert_eq!(a.toast.as_ref().unwrap().text, "kwtui 2.0.0 is up to date");
+
+    a.dispatch(Action::UpdateSelf);
+    a.handle_app_event(AppEvent::UpdateResult(Err("boom".to_string())));
+    let toast = a.toast.as_ref().unwrap();
+    assert_eq!(toast.text, "update failed: boom");
+    assert!(toast.is_err);
+    // A failed check can be tried again.
+    assert!(a.dispatch(Action::UpdateSelf).contains(&Action::UpdateSelf));
+}

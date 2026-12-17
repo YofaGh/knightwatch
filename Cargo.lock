@@ -2757,6 +2757,7 @@ dependencies = [
  "image",
  "kw-clients",
  "kw-types",
+ "kw-update",
  "kw-utils",
  "ratatui",
  "ratatui-image",
