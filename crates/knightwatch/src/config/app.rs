@@ -41,10 +41,11 @@ pub fn init_config() -> Result<&'static AppConfig> {
     Ok(get_config())
 }
 
-pub fn handle_command(command: &Command) -> Result<()> {
+pub async fn handle_command(command: &Command) -> Result<()> {
     match command {
         Command::Config { action } => handle_config_action(action),
         Command::Users { action } => handle_users_action(action),
+        Command::Update => update().await,
     }
 }
 
@@ -238,5 +239,22 @@ fn handle_users_action(action: &UsersAction) -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+/// `knightwatch update`: replaces this binary with the newest release.
+#[allow(clippy::print_stdout)]
+async fn update() -> Result<()> {
+    let package = kw_update::Package {
+        crate_name: "knightwatch",
+        bin_name: "knightwatch",
+        current_version: env!("CARGO_PKG_VERSION"),
+        headless: cfg!(not(feature = "screenshot")),
+        with_helper: cfg!(target_os = "linux"),
+    };
+    let outcome = kw_update::update(&package)
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?;
+    println!("{}", kw_update::describe(&package, &outcome));
     Ok(())
 }

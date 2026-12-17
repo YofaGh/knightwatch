@@ -859,6 +859,11 @@ fn systemd_helpers_follow_the_platform() {
 // ---------------------------------------------------------------------------
 
 #[test]
+fn update_subcommand() {
+    assert!(matches!(parse(&["update"]).command, Some(Command::Update)));
+}
+
+#[test]
 fn users_subcommands() {
     match parse(&["users", "add", "bob"]).command {
         Some(Command::Users {

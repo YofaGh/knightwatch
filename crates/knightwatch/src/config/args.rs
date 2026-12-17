@@ -238,6 +238,8 @@ pub enum Command {
         #[command(subcommand)]
         action: UsersAction,
     },
+    /// Update knightwatch to the newest release
+    Update,
 }
 
 #[derive(Subcommand, Debug)]

@@ -24,13 +24,14 @@ async fn main() -> Result<(), errors::Error> {
     // build the config from command line arguments and the persistent config file
     let config = config::init_config()?;
 
+    // if a subcommand was passed, run it and exit without starting the server;
+    // subcommands read users.json themselves, so a broken one can't block `update`
+    if let Some(action) = config.args.command.as_ref() {
+        return config::handle_command(action).await;
+    }
+
     // load users from the users file
     config::load_users()?;
-
-    // if a subcommand was passed, run it and exit without starting the server
-    if let Some(action) = config.args.command.as_ref() {
-        return config::handle_command(action);
-    }
 
     // initialize subsystems
     //

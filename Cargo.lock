@@ -2698,6 +2698,7 @@ dependencies = [
  "directories",
  "futures",
  "kw-types",
+ "kw-update",
  "kw-utils",
  "libc",
  "mime_guess",
@@ -2815,6 +2816,7 @@ name = "kw-update"
 version = "1.0.0"
 dependencies = [
  "flate2",
+ "reqwest 0.13.4",
  "self-replace",
  "serde",
  "serde_json",

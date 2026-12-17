@@ -31,3 +31,38 @@ fn errors_read_as_the_spec_words_them() {
         "cannot write /usr/bin/kwctl: permission denied; re-run with sudo"
     );
 }
+
+const fn pkg(crate_name: &'static str, bin_name: &'static str) -> Package {
+    Package {
+        crate_name,
+        bin_name,
+        current_version: "2.0.0",
+        headless: false,
+        with_helper: false,
+    }
+}
+
+#[test]
+fn describe_says_what_happened_and_to_restart() {
+    let updated = Outcome::Updated {
+        from: "2.0.0".to_string(),
+        to: "2.1.0".to_string(),
+    };
+    assert_eq!(
+        describe(&pkg("knightwatch-cli", "kwctl"), &updated),
+        "Updated kwctl 2.0.0 → 2.1.0. Restart kwctl to use the new version."
+    );
+    assert_eq!(
+        describe(&pkg("knightwatch", "knightwatch"), &updated),
+        "Updated knightwatch 2.0.0 → 2.1.0. Restart knightwatch (or its service) to run the new version."
+    );
+    assert_eq!(
+        describe(
+            &pkg("knightwatch-tui", "kwtui"),
+            &Outcome::UpToDate {
+                version: "2.0.0".to_string()
+            }
+        ),
+        "kwtui 2.0.0 is already up to date"
+    );
+}

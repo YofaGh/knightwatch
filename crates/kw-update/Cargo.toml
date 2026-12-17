@@ -9,6 +9,7 @@ license.workspace = true
 
 [dependencies]
 flate2 = "1"
+reqwest = { workspace = true }
 self-replace = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
