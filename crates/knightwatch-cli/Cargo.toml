@@ -27,6 +27,7 @@ serde_json = { workspace = true }
 tokio = { workspace = true }
 kw-types = { path = "../kw-types" }
 kw-clients = { path = "../kw-clients" }
+kw-update = { path = "../kw-update" }
 rustyline = { version = "18.0.1", features = ["derive"] }
 shlex = "2.0.1"
 

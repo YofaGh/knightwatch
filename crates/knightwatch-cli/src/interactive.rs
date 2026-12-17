@@ -10,10 +10,11 @@ use std::borrow::Cow;
 use crate::colors::{CYAN, DIM, RED, RESET, YELLOW};
 
 /// All top-level subcommand names, used for tab-completion.
-const SUBCOMMANDS: &[&str] = &[
+pub const SUBCOMMANDS: &[&str] = &[
     "health",
     "info",
     "shutdown",
+    "watch",
     "login",
     "logout",
     "screenshot",
@@ -79,6 +80,7 @@ const SUBCOMMANDS: &[&str] = &[
     "docker-poll-resume",
     "docker-poll-interval",
     // meta
+    "update",
     "help",
     "exit",
     "quit",
@@ -267,6 +269,7 @@ pub async fn run_interactive(api: kw_clients::ApiClient) {
 fn print_help() {
     const SECTIONS: &[(&str, &[&str])] = &[
         ("common", &["health", "info", "shutdown"]),
+        ("kwctl", &["update"]),
         ("auth", &["login -u USER -p PASS", "logout"]),
         (
             "events",

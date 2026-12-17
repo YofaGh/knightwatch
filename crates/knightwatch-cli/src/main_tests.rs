@@ -50,3 +50,24 @@ fn an_unauthorized_command_says_to_sign_in() {
     );
     assert_eq!(command_error(http(403)).to_string(), "HTTP 403: ");
 }
+
+#[test]
+fn update_parses_without_a_server() {
+    let cli = Cli::try_parse_from(["kwctl", "update"]).unwrap();
+    assert!(matches!(cli.command, Commands::Update));
+}
+
+#[test]
+fn every_subcommand_tab_completes_in_interactive_mode() {
+    use clap::CommandFactory;
+
+    let missing: Vec<String> = Cli::command()
+        .get_subcommands()
+        .map(|sub| sub.get_name().to_string())
+        .filter(|name| name != "interactive" && !interactive::SUBCOMMANDS.contains(&name.as_str()))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "missing from interactive::SUBCOMMANDS: {missing:?}"
+    );
+}

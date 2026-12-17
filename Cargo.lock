@@ -2739,6 +2739,7 @@ dependencies = [
  "futures",
  "kw-clients",
  "kw-types",
+ "kw-update",
  "rustyline",
  "serde",
  "serde_json",
