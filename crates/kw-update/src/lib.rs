@@ -5,6 +5,7 @@ use std::{fmt, io, path::PathBuf};
 
 pub mod asset;
 pub mod extract;
+pub mod install;
 pub mod release;
 pub mod verify;
 
