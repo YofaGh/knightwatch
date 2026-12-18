@@ -44,6 +44,7 @@ teloxide = { version = "0.17.0", features = ["macros"] }
 tokio = { workspace = true }
 tokio-stream = { version = "0.1.18", features = ["sync"] }
 tokio-util = { version = "0.7.18", features = ["rt"] }
+toml = "1.1"
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 uuid = { version = "1.23.1", features = ["v4"] }

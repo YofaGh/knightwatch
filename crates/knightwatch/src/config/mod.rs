@@ -3,6 +3,7 @@ mod args;
 mod login;
 mod paths;
 mod persistent;
+mod settings;
 mod store;
 mod users;
 
@@ -10,6 +11,8 @@ mod users;
 mod config_tests;
 #[cfg(test)]
 mod login_tests;
+#[cfg(test)]
+mod settings_tests;
 
 #[cfg(test)]
 pub use args::CliArgs;

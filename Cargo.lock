@@ -2720,6 +2720,7 @@ dependencies = [
  "tokio-stream",
  "tokio-tungstenite",
  "tokio-util",
+ "toml",
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
