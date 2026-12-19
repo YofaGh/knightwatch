@@ -2,7 +2,7 @@ mod app;
 mod args;
 mod login;
 mod paths;
-mod persistent;
+mod secrets;
 mod settings;
 mod store;
 mod users;
@@ -14,13 +14,10 @@ mod login_tests;
 #[cfg(test)]
 mod settings_tests;
 
-pub use persistent::PersistentConfig;
-
 pub use app::{get_secrets, get_settings, handle_command, init_config};
 pub use login::{FailedLogins, LoginOutcome, login};
 pub use paths::log_dir;
 pub use settings::Settings;
-pub use store::JsonStore;
 pub use users::{
     DisplayUser, Users, get_users, load_users, set_user_chat_id, set_user_slack_id,
     spawn_users_watcher, subscribe_users,

@@ -15,7 +15,7 @@ use std::{cell::RefCell, collections::HashSet, path::PathBuf};
 use super::{
     args::{CliArgs, Command, ConfigAction, ConfigField, UsersAction},
     paths,
-    persistent::PersistentConfig,
+    secrets::Secrets,
     store::JsonStore,
     users::{DisplayUser, User, Users, generate_telegram_token, get_users, hash_password},
 };
@@ -537,23 +537,28 @@ fn concurrent_saves_do_not_clash() {
 }
 
 // ---------------------------------------------------------------------------
-// PersistentConfig and paths
+// Secrets and paths
 // ---------------------------------------------------------------------------
 
 #[test]
-fn persistent_config_default_is_empty() {
-    let config = PersistentConfig::default();
-    assert!(config.telegram_token.is_none());
-    assert!(config.webhook_urls.is_empty());
-    assert!(config.update_check);
+fn secrets_default_is_empty() {
+    let secrets = Secrets::default();
+    assert!(secrets.telegram_token.is_none());
+    assert!(secrets.webhook_urls.is_empty());
 }
 
+// update_check lives in config.toml now; an old file's key is ignored here
+// (migration moves it, Task 5).
 #[test]
-fn update_check_is_on_unless_the_file_turns_it_off() {
-    let parsed: PersistentConfig = serde_json::from_str(r#"{"telegram_token":"t"}"#).unwrap();
-    assert!(parsed.update_check);
-    let parsed: PersistentConfig = serde_json::from_str(r#"{"update_check":false}"#).unwrap();
-    assert!(!parsed.update_check);
+fn secrets_ignore_a_leftover_update_check() {
+    let parsed: Secrets =
+        serde_json::from_str(r#"{"telegram_token":"t","update_check":false}"#).unwrap();
+    assert_eq!(parsed.telegram_token.as_deref(), Some("t"));
+    assert!(
+        !serde_json::to_string(&parsed)
+            .unwrap()
+            .contains("update_check")
+    );
 }
 
 #[test]
@@ -570,31 +575,30 @@ fn config_set_update_check_parses() {
 }
 
 #[test]
-fn persistent_config_missing_webhook_urls_defaults_to_empty() {
-    let parsed: PersistentConfig = serde_json::from_str(r#"{"telegram_token":"t"}"#).unwrap();
+fn secrets_missing_webhook_urls_defaults_to_empty() {
+    let parsed: Secrets = serde_json::from_str(r#"{"telegram_token":"t"}"#).unwrap();
     assert_eq!(parsed.telegram_token.as_deref(), Some("t"));
     assert!(parsed.webhook_urls.is_empty());
 }
 
 #[test]
-fn persistent_config_missing_token_is_none_and_round_trips() {
-    let parsed: PersistentConfig =
+fn secrets_missing_token_is_none_and_round_trips() {
+    let parsed: Secrets =
         serde_json::from_str(r#"{"webhook_urls":["http://a","http://b"]}"#).unwrap();
     assert!(parsed.telegram_token.is_none());
     let text = serde_json::to_string(&parsed).unwrap();
-    let again: PersistentConfig = serde_json::from_str(&text).unwrap();
+    let again: Secrets = serde_json::from_str(&text).unwrap();
     assert_eq!(again.webhook_urls, vec!["http://a", "http://b"]);
 }
 
 // Debug must not print the bot token or the webhook urls.
 #[test]
-fn persistent_config_debug_must_not_print_the_bot_token() {
-    let config = PersistentConfig {
+fn secrets_debug_must_not_print_the_bot_token() {
+    let config = Secrets {
         telegram_token: Some("123456:SECRET-BOT-TOKEN".into()),
         slack_bot_token: None,
         slack_app_token: None,
         webhook_urls: vec!["https://hooks.example/SECRET-HOOK".into()],
-        update_check: true,
     };
     let text = format!("{config:?}");
     assert!(!text.contains("SECRET-BOT-TOKEN"), "{text}");
@@ -632,9 +636,9 @@ fn config_paths_end_with_the_requested_names() {
 }
 
 #[test]
-fn persistent_config_and_users_use_their_own_files() {
-    if let (Some(config), Some(users)) = (PersistentConfig::path(), Users::path()) {
-        assert_eq!(config.file_name().unwrap(), "config.json");
+fn secrets_and_users_use_their_own_files() {
+    if let (Some(secrets), Some(users)) = (Secrets::path(), Users::path()) {
+        assert_eq!(secrets.file_name().unwrap(), "secrets.json");
         assert_eq!(users.file_name().unwrap(), "users.json");
     }
 }
@@ -977,18 +981,18 @@ fn get_slack_user_ids_collects_only_linked_users_in_order() {
 }
 
 #[test]
-fn persistent_config_without_slack_fields_loads() {
-    let parsed: PersistentConfig = serde_json::from_str(r#"{"telegram_token":"t"}"#).unwrap();
+fn secrets_without_slack_fields_loads() {
+    let parsed: Secrets = serde_json::from_str(r#"{"telegram_token":"t"}"#).unwrap();
     assert!(parsed.slack_bot_token.is_none());
     assert!(parsed.slack_app_token.is_none());
 }
 
 #[test]
-fn persistent_config_debug_hides_slack_tokens() {
-    let config = PersistentConfig {
+fn secrets_debug_hides_slack_tokens() {
+    let config = Secrets {
         slack_bot_token: Some("xoxb-SECRET".into()),
         slack_app_token: Some("xapp-SECRET".into()),
-        ..PersistentConfig::default()
+        ..Secrets::default()
     };
     assert!(!format!("{config:?}").contains("SECRET"));
 }

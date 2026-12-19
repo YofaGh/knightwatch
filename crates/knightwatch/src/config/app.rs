@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use super::{
     args::{CliArgs, Command, ConfigAction, ConfigField, UsersAction},
-    persistent::PersistentConfig,
+    secrets::Secrets,
     settings::Settings,
     store::JsonStore,
     users::Users,
@@ -11,7 +11,7 @@ use super::{
 use crate::prelude::*;
 
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
-static SECRETS: OnceLock<PersistentConfig> = OnceLock::new();
+static SECRETS: OnceLock<Secrets> = OnceLock::new();
 
 /// The server settings: `config.toml` with the flags typed on the command line applied.
 #[allow(clippy::expect_used)]
@@ -19,9 +19,9 @@ pub fn get_settings() -> &'static Settings {
     SETTINGS.get().expect("Settings not initialized")
 }
 
-/// Bot tokens and stored webhook urls.
+/// Bot tokens and stored webhook urls, from `secrets.json`.
 #[allow(clippy::expect_used)]
-pub fn get_secrets() -> &'static PersistentConfig {
+pub fn get_secrets() -> &'static Secrets {
     SECRETS.get().expect("Secrets not initialized")
 }
 
@@ -46,9 +46,7 @@ pub fn init_config() -> Result<CliArgs> {
     }
     let already = || Error::Config("Config already initialized".to_string());
     SETTINGS.set(settings).map_err(|_| already())?;
-    SECRETS
-        .set(PersistentConfig::load()?)
-        .map_err(|_| already())?;
+    SECRETS.set(Secrets::load()?).map_err(|_| already())?;
     Ok(args)
 }
 
@@ -88,29 +86,28 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                     }
                 }
                 ConfigField::UpdateCheck { .. } => {
-                    println!("update_check = {}", secrets.update_check);
+                    println!("update_check = {}", get_settings().update_check);
                 }
             }
         }
         ConfigAction::Set { field } => {
-            let mut persistent = PersistentConfig::load()?;
+            let mut secrets = Secrets::load()?;
             match field {
-                ConfigField::UpdateCheck { value: Some(on) } => {
-                    persistent.update_check = *on;
-                    persistent.save()?;
-                    println!("update_check set to {on}.");
+                // shortcut: saving to config.toml comes with toml_edit (Task 4)
+                ConfigField::UpdateCheck { value: Some(_) } => {
+                    return Err(Error::Config("not available yet".to_string()));
                 }
                 ConfigField::UpdateCheck { value: None } => {
                     println!("No action: provide true or false.");
                 }
                 ConfigField::TelegramToken { value, clear } => {
                     if *clear {
-                        persistent.telegram_token = None;
-                        persistent.save()?;
+                        secrets.telegram_token = None;
+                        secrets.save()?;
                         println!("telegram_token cleared.");
                     } else if value.is_some() {
-                        persistent.telegram_token.clone_from(value);
-                        persistent.save()?;
+                        secrets.telegram_token.clone_from(value);
+                        secrets.save()?;
                         println!("telegram_token updated.");
                     } else {
                         println!("No action: provide a value or --clear.");
@@ -118,7 +115,7 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                 }
                 ConfigField::SlackBotToken { value, clear } => {
                     set_token(
-                        &mut persistent,
+                        &mut secrets,
                         "slack_bot_token",
                         |p| &mut p.slack_bot_token,
                         value.as_ref(),
@@ -127,7 +124,7 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                 }
                 ConfigField::SlackAppToken { value, clear } => {
                     set_token(
-                        &mut persistent,
+                        &mut secrets,
                         "slack_app_token",
                         |p| &mut p.slack_app_token,
                         value.as_ref(),
@@ -136,12 +133,12 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                 }
                 ConfigField::WebhookUrls { add, remove, clear } => {
                     if *clear {
-                        persistent.webhook_urls.clear();
+                        secrets.webhook_urls.clear();
                         println!("webhook_urls cleared.");
                     } else {
                         for url in remove {
-                            if persistent.webhook_urls.contains(url) {
-                                persistent.webhook_urls.retain(|u| u != url);
+                            if secrets.webhook_urls.contains(url) {
+                                secrets.webhook_urls.retain(|u| u != url);
                                 println!("webhook_url removed: {url}");
                             } else {
                                 println!("webhook_url not found: {url}");
@@ -150,10 +147,10 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                         for url in add {
                             match crate::webhook::WebhookTarget::parse(url) {
                                 Ok(_) => {
-                                    if persistent.webhook_urls.contains(url) {
+                                    if secrets.webhook_urls.contains(url) {
                                         println!("webhook_url already exists: {url}");
                                     } else {
-                                        persistent.webhook_urls.push(url.clone());
+                                        secrets.webhook_urls.push(url.clone());
                                         println!("webhook_url added: {url}");
                                     }
                                 }
@@ -163,7 +160,7 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                             }
                         }
                     }
-                    persistent.save()?;
+                    secrets.save()?;
                 }
             }
         }
@@ -173,19 +170,19 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
 
 #[allow(clippy::print_stdout)]
 fn set_token(
-    persistent: &mut PersistentConfig,
+    secrets: &mut Secrets,
     name: &str,
-    field: fn(&mut PersistentConfig) -> &mut Option<String>,
+    field: fn(&mut Secrets) -> &mut Option<String>,
     value: Option<&String>,
     clear: bool,
 ) -> Result<()> {
     if clear {
-        *field(persistent) = None;
-        persistent.save()?;
+        *field(secrets) = None;
+        secrets.save()?;
         println!("{name} cleared.");
     } else if let Some(value) = value {
-        *field(persistent) = Some(value.clone());
-        persistent.save()?;
+        *field(secrets) = Some(value.clone());
+        secrets.save()?;
         println!("{name} updated.");
     } else {
         println!("No action: provide a value or --clear.");

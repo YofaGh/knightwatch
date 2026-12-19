@@ -31,7 +31,7 @@ async fn run() -> Result<(), errors::Error> {
     // set up the server's internal logging
     observability::telemetry::init_tracing()?;
 
-    // build the config from command line arguments and the persistent config file
+    // build the settings (config.toml + flags) and load the secrets (secrets.json)
     let args = config::init_config()?;
 
     // if a subcommand was passed, run it and exit without starting the server;
@@ -43,7 +43,7 @@ async fn run() -> Result<(), errors::Error> {
     // load users from the users file
     config::load_users()?;
 
-    update::init(config::get_secrets().update_check);
+    update::init(config::get_settings().update_check);
 
     // initialize subsystems
     //
@@ -82,7 +82,7 @@ async fn run() -> Result<(), errors::Error> {
 
     // start the webhook dispatcher
     //
-    // webhook urls come from command line arguments and the persistent config file
+    // webhook urls come from command line arguments and secrets.json
     webhook::init_webhook_dispatcher(cancel_token.clone(), &args.webhook_urls);
 
     // start the sse dispatcher
@@ -92,7 +92,7 @@ async fn run() -> Result<(), errors::Error> {
 
     // start the telegram bot
     //
-    // requires a bot token from BotFather, saved to the persistent config
+    // requires a bot token from BotFather, saved to secrets.json
     // with `config set telegram-token`
     // returns a handle used to shut the bot down, if the bot is enabled
     let tg_bot = bots::telegram::init_bot(cancel_token.clone());
