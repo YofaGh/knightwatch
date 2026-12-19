@@ -9,11 +9,7 @@
 )]
 
 use std::time::Duration;
-use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    net::UnixStream,
-    sync::oneshot,
-};
+use tokio::sync::oneshot;
 use zbus::zvariant::OwnedObjectPath;
 
 use kw_types::{event::EventPayload, polling::PollStatus, systemd::ServiceAction};
@@ -607,14 +603,25 @@ async fn a_refused_helper_still_leaves_poll_control_on() {
     assert!(err.to_string().contains("helper is not ready"), "{err}");
 }
 
+// the container build has no helper
+#[cfg(not(feature = "container"))]
 #[tokio::test]
 async fn control_goes_through_the_helper_and_is_reported() {
+    use tokio::{
+        io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+        net::UnixStream,
+    };
+
     let (mut m, mut rx) = running().await;
     let (ours, theirs) = UnixStream::pair().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let child = tokio::process::Command::new("true").spawn().unwrap();
     let client = SystemdHelperClient::from_parts(ours, dir.path().join("helper.sock"), child);
-    assert!(m.helper_handle().set(client).is_ok());
+    assert!(
+        m.helper_handle()
+            .set(UnitController::Helper(client))
+            .is_ok()
+    );
     let helper = tokio::spawn(async move {
         let mut theirs = BufReader::new(theirs);
         let mut request = String::new();

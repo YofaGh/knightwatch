@@ -16,6 +16,9 @@ eula = false
 [features]
 default = ["screenshot"]
 screenshot = ["xcap"]
+# The Docker image build: systemd units are controlled in-process (no
+# kw-systemd-helper) and self-update is off.
+container = ["dep:kw-systemd-helper"]
 
 [dependencies]
 axum = "0.8.8"
@@ -58,6 +61,7 @@ tokio-tungstenite = { version = "0.30.0", features = ["native-tls"] }
 tower-http = { version = "0.7.1", features = ["trace", "limit", "timeout", "set-header"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+kw-systemd-helper = { path = "../kw-systemd-helper", optional = true }
 libc = { workspace = true }
 zbus = { workspace = true }
 
