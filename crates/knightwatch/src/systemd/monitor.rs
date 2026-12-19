@@ -451,7 +451,7 @@ pub static SYSTEMD_COMMAND_SENDER: OnceLock<mpsc::Sender<SystemdCommand>> = Once
 static SYSTEMD_MONITOR: OnceLock<Mutex<Option<SystemdMonitor>>> = OnceLock::new();
 
 pub async fn init_systemd_monitor() {
-    if !get_config().args.systemd {
+    if !get_settings().is_systemd_enabled() {
         return;
     }
     match SystemdMonitor::new().await {
@@ -477,7 +477,7 @@ pub fn start_systemd_monitor() {
     else {
         return;
     };
-    if get_config().args.allow_systemd_commands {
+    if get_settings().systemd_commands_active() {
         enable_commands(&monitor, SystemdHelperClient::spawn());
     }
     tokio::spawn(async move {

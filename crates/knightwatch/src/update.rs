@@ -14,10 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 use kw_types::api::UpdateStatus;
 
-use crate::{
-    config::{JsonStore, PersistentConfig},
-    prelude::*,
-};
+use crate::prelude::*;
 
 pub const PACKAGE: kw_update::Package = kw_update::Package {
     crate_name: "knightwatch",
@@ -66,11 +63,9 @@ pub fn status() -> UpdateStatus {
     }
 }
 
-/// Turns the automatic check on or off and saves it to `config.json`.
+/// Turns the automatic check on or off and saves it to `config.toml`.
 pub fn set_enabled(enabled: bool) -> Result<()> {
-    let mut config = PersistentConfig::load()?;
-    config.update_check = enabled;
-    config.save()?;
+    crate::config::set_update_check(crate::config::config_path()?, enabled)?;
     ENABLED.store(enabled, Ordering::Relaxed);
     if enabled {
         WAKE.notify_one();

@@ -8,7 +8,6 @@
 )]
 
 use axum::Router;
-use clap::Parser;
 use std::{net::SocketAddr, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -17,17 +16,12 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 use super::{handlers::with_security_headers, routers::create_routers};
-use crate::config::{AppConfig, CliArgs, PersistentConfig};
+use crate::config::Settings;
 
 // ───────────────────────── Helpers ─────────────────────────
 
-fn config(args: &[&str]) -> AppConfig {
-    let mut cli = vec!["knightwatch"];
-    cli.extend_from_slice(args);
-    AppConfig {
-        args: CliArgs::try_parse_from(cli).expect("the test arguments should parse"),
-        persistent: PersistentConfig::default(),
-    }
+fn settings(args: &[&str]) -> Settings {
+    Settings::from_argv(args)
 }
 
 async fn serve(app: Router) -> SocketAddr {
@@ -42,7 +36,7 @@ async fn serve(app: Router) -> SocketAddr {
 /// Serves `create_routers` for these flags and returns its cancel token too.
 async fn serve_flags(args: &[&str]) -> (SocketAddr, CancellationToken) {
     let token = CancellationToken::new();
-    let app = create_routers(&config(args), token.clone());
+    let app = create_routers(&settings(args), token.clone());
     (serve(app).await, token)
 }
 
@@ -343,7 +337,7 @@ async fn systemd_command_routes_follow_their_flag() {
 
 #[tokio::test]
 async fn security_headers_are_on_every_reply() {
-    let app = with_security_headers(create_routers(&config(&[]), CancellationToken::new()));
+    let app = with_security_headers(create_routers(&settings(&[]), CancellationToken::new()));
     let addr = serve(app).await;
     for path in ["/api/health", "/api/nope"] {
         let reply = send(addr, "GET", path).await;

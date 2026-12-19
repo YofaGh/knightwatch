@@ -212,34 +212,34 @@ fn create_docker_commands_router() -> Router {
 }
 
 pub fn create_routers(
-    config: &crate::config::AppConfig,
+    settings: &crate::config::Settings,
     cancel_token: CancellationToken,
 ) -> Router {
-    let api_router = create_api_router(cancel_token.clone(), config.args.enable_auth);
-    let sse_router = create_sse_router(config.args.enable_auth);
+    let api_router = create_api_router(cancel_token.clone(), settings.api.enable_auth);
+    let sse_router = create_sse_router(settings.api.enable_auth);
     let mut app = Router::new()
         .nest("/api", api_router)
         .nest("/api", create_common_router())
         .nest("/api", create_update_router());
-    if super::utils::should_enable_auth(config) {
+    if super::utils::should_enable_auth(settings) {
         app = app.nest("/api/auth", create_auth_router());
     }
-    if config.args.allow_process_commands {
+    if settings.commands.process {
         app = app.nest("/api", create_process_commands_router());
     }
-    if config.args.enable_shutdown {
+    if settings.api.enable_shutdown {
         app = app.nest("/api", create_shutdown_router(cancel_token));
     }
-    if config.args.screen_commands_active() {
+    if settings.screen_commands_active() {
         app = app.nest("/api", create_screen_commands_router());
     }
-    if config.args.system_resources_commands_active() {
+    if settings.system_resources_commands_active() {
         app = app.nest("/api", create_sr_commands_router());
     }
-    if config.args.systemd_commands_active() {
+    if settings.systemd_commands_active() {
         app = app.nest("/api", create_systemd_commands_router());
     }
-    if config.args.docker_commands_active() {
+    if settings.docker_commands_active() {
         app = app.nest("/api", create_docker_commands_router());
     }
     let app = app

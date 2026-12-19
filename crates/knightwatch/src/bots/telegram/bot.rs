@@ -16,15 +16,14 @@ use super::{
 use crate::prelude::*;
 
 pub fn init_bot(cancel_token: tokio_util::sync::CancellationToken) -> Option<TelegramBot> {
-    let config = get_config();
-    if !config.args.telegram {
+    if !get_settings().bots.telegram {
         return None;
     }
-    let Some(token) = &config.persistent.telegram_token else {
+    let Some(token) = &get_secrets().telegram_token else {
         error!("No telegram token is provided");
         return None;
     };
-    if !config.args.enable_auth {
+    if !get_settings().api.enable_auth {
         warn!(
             "Telegram bot is running with auth off: anyone who finds the bot can read its menus, \
              and /start subscribes them to every event. Use --enable-auth to require a login."

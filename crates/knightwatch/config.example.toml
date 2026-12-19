@@ -1,0 +1,197 @@
+# knightwatch server settings
+#
+# Copy this file to config.toml in the config directory:
+#   Linux:   ~/.config/knightwatch/config.toml  (or $XDG_CONFIG_HOME/knightwatch/)
+#   macOS:   ~/Library/Application Support/com.knightwatch/config.toml
+#   Windows: %APPDATA%\knightwatch\config\config.toml
+# or point the server at another file with --config <path>.
+#
+# Every setting below is commented out and shows its default. Uncomment a line
+# to change it; a setting you leave out keeps its default. A flag typed on the
+# command line wins over this file. An unknown key or a typo stops the server
+# from starting, with the line it didn't understand.
+#
+# Bot tokens and webhook URLs are secrets, so they don't go here: they live in
+# secrets.json next to this file. Set them with:
+#   knightwatch config set telegram-token <token>
+#   knightwatch config set slack-bot-token <token>
+#   knightwatch config set slack-app-token <token>
+#   knightwatch config set webhook-urls --add <url>
+
+# Check GitHub once a day for a newer knightwatch and log it when there is one.
+# The dashboard's Settings page and `knightwatch config set update-check`
+# change this line for you, keeping the rest of the file as it is.
+# Default: true
+# update_check = true
+
+
+# ---------------------------------------------------------------------------
+# HTTP API and web dashboard
+# ---------------------------------------------------------------------------
+# [api]
+
+# Run the API server. Turning it off also turns off the dashboard and the
+# live event stream.
+# Flag: --no-api turns it off. Default: true
+# enabled = true
+
+# Address to listen on. 127.0.0.1 only accepts connections from this machine.
+# WARNING: "0.0.0.0" listens on every network interface, so anyone who can
+# reach this machine can reach the API. Turn on enable_auth when you do that,
+# and put a TLS proxy in front of it on untrusted networks.
+# Flag: --host. Default: "127.0.0.1"
+# host = "127.0.0.1"
+
+# Port to listen on.
+# Flag: --port (-p). Default: 8083
+# port = 8083
+
+# Require a login for reads too (snapshots, history, events, bot menus).
+# Commands and shutdown always need a login, with or without this.
+# Recommended whenever host is not 127.0.0.1.
+# Flag: --enable-auth. Default: false
+# enable_auth = false
+
+# Allow a logged-in user to shut the server down.
+# Flag: --enable-shutdown. Default: false
+# enable_shutdown = false
+
+# Serve the web dashboard from the API server.
+# Flag: --no-dashboard turns it off. Default: true
+# dashboard = true
+
+# Log a session out after this many minutes without a request. 0 never does.
+# Flag: --session-idle-timeout-mins. Default: 30
+# session_idle_timeout_mins = 30
+
+# Log a session out this many hours after login, active or not. 0 never does.
+# Flag: --session-ttl-hours. Default: 12
+# session_ttl_hours = 12
+
+
+# ---------------------------------------------------------------------------
+# What to watch
+# ---------------------------------------------------------------------------
+# [trackers]
+
+# Process IDs whose process trees to track, e.g. [1234, 5678].
+# Flag: --pid (repeatable); any --pid replaces this whole list. Default: []
+# pids = []
+
+# Track CPU, memory, disk and network use.
+# Flag: --system-resources. Default: false
+# system_resources = false
+
+# Track the processes using the most CPU and memory.
+# Flag: --top-processes. Default: false
+# top_processes = false
+
+# How many top processes to track.
+# Flag: --limit-processes. Default: 5
+# limit_processes = 5
+
+# Watch systemd units. Linux only; ignored elsewhere.
+# Flag: --systemd. Default: false
+# systemd = false
+
+# Watch Docker containers. Needs access to the Docker socket.
+# Flag: --docker. Default: false
+# docker = false
+
+# Take screenshots. Only in the full build: the headless build has no screen
+# capture and ignores this. Some systems ask for a permission the first time.
+# Flag: --blind turns it off. Default: true
+# screen_capture = true
+
+
+# ---------------------------------------------------------------------------
+# Commands: let logged-in users act on this machine
+# ---------------------------------------------------------------------------
+# WARNING: each of these gives every logged-in user control over part of this
+# machine. Turn on only the ones you need, and only with users you trust.
+# A command only works while its tracker above is on (process commands start
+# the process tracker themselves).
+# [commands]
+
+# Kill a process or its whole tree, start or stop tracking a PID, and change
+# or pause the process polling.
+# Flag: --allow-process-commands. Default: false
+# process = false
+
+# Change, pause or resume how often screenshots are taken. Needs the full
+# build and screen_capture = true.
+# Flag: --allow-screen-commands. Default: false
+# screen = false
+
+# Change the alarm thresholds and what is measured, and change or pause the
+# system resources polling.
+# Flag: --allow-system-resources-commands. Default: false
+# system_resources = false
+
+# Start, stop, restart and reload systemd units. Linux only. The server asks for root
+# once at startup (pkexec or sudo); running as root skips the prompt.
+# Flag: --allow-systemd-commands. Default: false
+# systemd = false
+
+# Start, stop, kill, restart, pause and unpause Docker containers, and change
+# or pause the Docker polling.
+# Flag: --allow-docker-commands. Default: false
+# docker = false
+
+
+# ---------------------------------------------------------------------------
+# Raw TCP socket server (newline-delimited JSON)
+# ---------------------------------------------------------------------------
+# [sockets.tcp]
+
+# Flag: --tcp-socket. Default: false
+# enabled = false
+
+# WARNING: "0.0.0.0" accepts connections from every network interface.
+# Flag: --tcp-host. Default: "127.0.0.1"
+# host = "127.0.0.1"
+
+# Flag: --tcp-port. Default: 8084
+# port = 8084
+
+
+# ---------------------------------------------------------------------------
+# WebSocket server
+# ---------------------------------------------------------------------------
+# [sockets.ws]
+
+# Flag: --ws-socket. Default: false
+# enabled = false
+
+# WARNING: "0.0.0.0" accepts connections from every network interface.
+# Flag: --ws-host. Default: "127.0.0.1"
+# host = "127.0.0.1"
+
+# Flag: --ws-port. Default: 8085
+# port = 8085
+
+
+# ---------------------------------------------------------------------------
+# Chat bots (their tokens live in secrets.json)
+# ---------------------------------------------------------------------------
+# [bots]
+
+# Run the Telegram bot. Needs telegram-token in secrets.json. Without
+# enable_auth anyone who finds the bot can read its menus and get every event.
+# Flag: --telegram. Default: false
+# telegram = false
+
+# Run the Slack bot. Needs slack-bot-token and slack-app-token in secrets.json.
+# Flag: --slack. Default: false
+# slack = false
+
+
+# ---------------------------------------------------------------------------
+# Webhooks (their URLs live in secrets.json)
+# ---------------------------------------------------------------------------
+# [webhooks]
+
+# Send events to the webhook URLs in secrets.json. Passing --webhook <url>
+# also turns this on, and adds that URL for this run.
+# Flag: --with-webhook. Default: false
+# enabled = false

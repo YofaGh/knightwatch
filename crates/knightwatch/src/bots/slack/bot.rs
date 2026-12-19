@@ -28,13 +28,12 @@ impl SlackBot {
 }
 
 pub fn init_slack_bot(cancel: CancellationToken) -> Option<SlackBot> {
-    let config = get_config();
-    if !config.args.slack {
+    if !get_settings().bots.slack {
         return None;
     }
     let (Some(bot_token), Some(app_token)) = (
-        config.persistent.slack_bot_token.clone(),
-        config.persistent.slack_app_token.clone(),
+        get_secrets().slack_bot_token.clone(),
+        get_secrets().slack_app_token.clone(),
     ) else {
         error!("No slack bot/app token is provided");
         return None;

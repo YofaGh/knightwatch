@@ -12,7 +12,6 @@ use axum::{
     middleware::from_fn,
     routing::{get, post},
 };
-use clap::Parser;
 use std::{
     net::SocketAddr,
     sync::{
@@ -32,7 +31,7 @@ use super::{
     session::{Session, get_sessions},
     utils::should_enable_auth,
 };
-use crate::config::{AppConfig, CliArgs, PersistentConfig, get_users};
+use crate::config::{Settings, get_users};
 
 const FOREVER: Duration = Duration::MAX;
 
@@ -132,17 +131,12 @@ fn logout_router() -> Router {
     Router::new().route("/logout", post(logout))
 }
 
-fn config(args: &[&str]) -> AppConfig {
-    let mut cli = vec!["knightwatch"];
-    cli.extend_from_slice(args);
-    AppConfig {
-        args: CliArgs::try_parse_from(cli).expect("the test arguments should parse"),
-        persistent: PersistentConfig::default(),
-    }
+fn settings(args: &[&str]) -> Settings {
+    Settings::from_argv(args)
 }
 
 fn auth_on(args: &[&str]) -> bool {
-    should_enable_auth(&config(args))
+    should_enable_auth(&settings(args))
 }
 
 // ───────────────────────── auth_middleware (no users loaded) ─────────────────────────

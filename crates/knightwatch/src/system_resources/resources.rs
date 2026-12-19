@@ -466,14 +466,14 @@ pub static SYSTEM_RESOURCES_COMMAND_SENDER: OnceLock<mpsc::Sender<SystemResource
 static SYSTEM_RESOURCES: OnceLock<Mutex<Option<SystemResources>>> = OnceLock::new();
 
 pub fn init_system_resources() {
-    let config = get_config();
-    if !config.args.system_resources {
+    let settings = get_settings();
+    if !settings.trackers.system_resources {
         return;
     }
     let resources = SystemResources::new();
     let _ = SYSTEM_RESOURCES_QUERY_SENDER.set(resources.channels.query_tx.clone());
     let _ = SYSTEM_RESOURCES_EVENT_SENDER.set(resources.channels.event_tx.clone());
-    if config.args.allow_system_resources_commands {
+    if settings.system_resources_commands_active() {
         let _ = SYSTEM_RESOURCES_COMMAND_SENDER.set(resources.channels.command_tx.clone());
     }
     let _ = SYSTEM_RESOURCES.set(Mutex::new(Some(resources)));

@@ -176,6 +176,8 @@ jobs:
             cp "target/${{ matrix.target }}/release/kw-systemd-helper" "$stage/"
           fi
           cp LICENSE README.md "$stage/" 2>/dev/null || true
+          # the server ships a commented example config; other crates have none
+          cp "crates/${PACKAGE}/config.example.toml" "$stage/" 2>/dev/null || true
           tar -czf "${stage}.tar.gz" "$stage"
           if command -v sha256sum >/dev/null 2>&1; then
             sha256sum "${stage}.tar.gz" > "${stage}.tar.gz.sha256"
@@ -192,6 +194,7 @@ jobs:
           Copy-Item "target\${{ matrix.target }}\release\${env:BIN_NAME}.exe" $stage
           if (Test-Path LICENSE) { Copy-Item LICENSE $stage }
           if (Test-Path README.md) { Copy-Item README.md $stage }
+          if (Test-Path "crates\${env:PACKAGE}\config.example.toml") { Copy-Item "crates\${env:PACKAGE}\config.example.toml" $stage }
           Compress-Archive -Path $stage -DestinationPath "$stage.zip"
           $hash = Get-FileHash "$stage.zip" -Algorithm SHA256
           "$($hash.Hash.ToLower())  $stage.zip" | Out-File -Encoding ascii "$stage.zip.sha256"
@@ -268,7 +271,8 @@ jobs:
 
           tar -czf "${BIN_NAME}-headless-x86_64-unknown-linux.tar.gz" \
             -C target/release "${files[@]}" \
-            -C "$GITHUB_WORKSPACE" LICENSE README.md
+            -C "$GITHUB_WORKSPACE" LICENSE README.md \
+            -C "$GITHUB_WORKSPACE/crates/${PACKAGE}" config.example.toml
           sha256sum ${BIN_NAME}-headless-x86_64-unknown-linux.tar.gz > ${BIN_NAME}-headless-x86_64-unknown-linux.tar.gz.sha256
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -313,7 +317,8 @@ jobs:
 
           tar -czf "${BIN_NAME}-headless-aarch64-unknown-linux.tar.gz" \
             -C target/aarch64-unknown-linux-gnu/release "${files[@]}" \
-            -C "$GITHUB_WORKSPACE" LICENSE README.md
+            -C "$GITHUB_WORKSPACE" LICENSE README.md \
+            -C "$GITHUB_WORKSPACE/crates/${PACKAGE}" config.example.toml
           sha256sum ${BIN_NAME}-headless-aarch64-unknown-linux.tar.gz > ${BIN_NAME}-headless-aarch64-unknown-linux.tar.gz.sha256
       - name: Upload artifact
         uses: actions/upload-artifact@v7

@@ -1,5 +1,5 @@
 pub use crate::{
-    config::{DisplayUser, get_config, get_users},
+    config::{DisplayUser, get_secrets, get_settings, get_users},
     errors::*,
     types::*,
 };

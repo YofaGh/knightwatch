@@ -50,7 +50,7 @@ impl State {
         }
         Self {
             chats,
-            auth_enabled: get_config().args.enable_auth,
+            auth_enabled: get_settings().api.enable_auth,
         }
     }
 

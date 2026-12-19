@@ -92,32 +92,32 @@ pub(super) fn with_security_headers(app: Router) -> Router {
 }
 
 pub fn init_api_server(cancel_token: tokio_util::sync::CancellationToken) -> Result<Option<Vite>> {
-    let config = get_config();
-    if config.args.no_api {
+    let settings = get_settings();
+    if !settings.api.enabled {
         return Ok(None);
     }
     init_start_time();
-    if super::utils::should_enable_auth(config) {
-        let (idle, ttl) = config.args.session_timeouts();
+    if super::utils::should_enable_auth(settings) {
+        let (idle, ttl) = settings.session_timeouts();
         super::session::spawn_session_reaper(idle, ttl, cancel_token.clone());
     }
-    let mut app = create_routers(config, cancel_token.clone());
+    let mut app = create_routers(settings, cancel_token.clone());
     #[cfg(debug_assertions)]
-    let vite = if config.args.no_dashboard {
-        None
-    } else {
+    let vite = if settings.api.dashboard {
         app = app.fallback(serve_dashboard);
         crate::utils::start_dev_server().map(Vite::new)
+    } else {
+        None
     };
     #[cfg(not(debug_assertions))]
     let vite = {
-        if !config.args.no_dashboard {
+        if settings.api.dashboard {
             app = app.fallback(serve_dashboard);
         }
         None
     };
     let app = with_security_headers(app);
-    let api_listener = crate::utils::get_listener(&config.server_address())?;
+    let api_listener = crate::utils::get_listener(&settings.server_address())?;
     tokio::spawn(async move {
         if let Err(err) = axum::serve(
             api_listener,
@@ -133,9 +133,9 @@ pub fn init_api_server(cancel_token: tokio_util::sync::CancellationToken) -> Res
             info!("API server stopped gracefully");
         }
     });
-    crate::utils::print_local_ips(config.args.port);
+    crate::utils::print_local_ips(settings.api.port);
     info!("API server started");
-    if !config.args.no_dashboard {
+    if settings.api.dashboard {
         info!("Dashboard available at /");
     }
     Ok(vite)

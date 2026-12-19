@@ -54,14 +54,14 @@ struct ProcessTracker<S = SysinfoSource> {
 
 impl ProcessTracker {
     pub fn new(pids: Vec<u32>) -> Self {
-        let config = get_config();
+        let settings = get_settings();
         Self {
             state: ProcessTrackerState::new(pids),
             channels: ProcessTrackerChannels::new(),
             source: SysinfoSource(System::new()),
             poll: Poll::new(2),
-            track_top_processes: config.args.top_processes,
-            limit_processes: config.args.limit_processes,
+            track_top_processes: settings.trackers.top_processes,
+            limit_processes: settings.trackers.limit_processes,
         }
     }
 }
@@ -555,17 +555,17 @@ pub static PROCESS_TRACKER_COMMAND_SENDER: OnceLock<mpsc::Sender<ProcessTrackerC
 static PROCESS_TRACKER: OnceLock<Mutex<Option<ProcessTracker>>> = OnceLock::new();
 
 pub fn init_process_tracker() {
-    let config = get_config();
-    if config.args.pid.is_empty()
-        && !config.args.top_processes
-        && !config.args.allow_process_commands
+    let settings = get_settings();
+    if settings.trackers.pids.is_empty()
+        && !settings.trackers.top_processes
+        && !settings.commands.process
     {
         return;
     }
-    let process_tracker = ProcessTracker::new(config.args.pid.clone());
+    let process_tracker = ProcessTracker::new(settings.trackers.pids.clone());
     let _ = PROCESS_TRACKER_QUERY_SENDER.set(process_tracker.channels.query_tx.clone());
     let _ = PROCESS_TRACKER_EVENT_SENDER.set(process_tracker.channels.event_tx.clone());
-    if config.args.allow_process_commands {
+    if settings.commands.process {
         let _ = PROCESS_TRACKER_COMMAND_SENDER.set(process_tracker.channels.command_tx.clone());
     }
     let _ = PROCESS_TRACKER.set(Mutex::new(Some(process_tracker)));
@@ -579,16 +579,16 @@ pub fn start_process_tracker() {
     else {
         return;
     };
-    let config = get_config();
+    let settings = get_settings();
     tokio::spawn(async move {
         if let Err(e) = process_tracker.start_tracking_loop().await {
             error!(?e, "process tracker loop exited with error");
         }
     });
     info!("Process Tracker started");
-    let pids: Vec<String> = config
-        .args
-        .pid
+    let pids: Vec<String> = settings
+        .trackers
+        .pids
         .iter()
         .map(std::string::ToString::to_string)
         .collect();
@@ -598,10 +598,10 @@ pub fn start_process_tracker() {
             "Tracking process trees rooted at PID(s)"
         );
     }
-    if config.args.top_processes {
+    if settings.trackers.top_processes {
         info!(
             "Tracking top processes (limit {})",
-            config.args.limit_processes
+            settings.trackers.limit_processes
         );
     }
 }

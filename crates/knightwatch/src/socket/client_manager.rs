@@ -87,7 +87,7 @@ impl ClientManager {
 
     fn broadcast_event(&self, payload: &EventPayload) {
         let is_tick = payload.is_tick();
-        let auth_enabled = get_config().args.enable_auth;
+        let auth_enabled = get_settings().api.enable_auth;
         let targets = self
             .clients
             .iter()
@@ -182,7 +182,7 @@ impl ClientManager {
         let display_user = client.get_display_user();
         if let Some(reply) = access_check(
             &kind,
-            get_config().args.enable_auth,
+            get_settings().api.enable_auth,
             client.is_authenticated(),
             display_user.is_some(),
         ) {
@@ -305,9 +305,10 @@ impl ClientManager {
                     SocketMessage::NotLoggedIn
                 }
             }
-            SocketAction::Shutdown => {
-                shutdown_reply(get_config().args.enable_shutdown, client.is_authenticated())
-            }
+            SocketAction::Shutdown => shutdown_reply(
+                get_settings().api.enable_shutdown,
+                client.is_authenticated(),
+            ),
             SocketAction::SetEventPreferences {
                 events_enabled,
                 ticks_enabled,
@@ -774,8 +775,8 @@ pub static CLIENT_MANAGER_EVENT_SENDER: OnceLock<mpsc::Sender<ClientManagerEvent
     OnceLock::new();
 
 pub fn init_client_manager(cancel_token: CancellationToken) {
-    let args = &get_config().args;
-    if !args.tcp_socket && !args.ws_socket {
+    let sockets = &get_settings().sockets;
+    if !sockets.tcp.enabled && !sockets.ws.enabled {
         return;
     }
     let (event_tx, event_rx) = mpsc::channel(1024);

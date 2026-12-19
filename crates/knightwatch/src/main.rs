@@ -17,24 +17,33 @@ mod update;
 mod utils;
 mod webhook;
 
+// Returning the error from `main` would print it with `{:?}`; print the readable message instead.
 #[tokio::main]
-async fn main() -> Result<(), errors::Error> {
+#[allow(clippy::print_stderr, clippy::exit)]
+async fn main() {
+    if let Err(e) = run().await {
+        eprintln!("Error: {e}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<(), errors::Error> {
     // set up the server's internal logging
     observability::telemetry::init_tracing()?;
 
-    // build the config from command line arguments and the persistent config file
-    let config = config::init_config()?;
+    // build the settings (config.toml + flags) and load the secrets (secrets.json)
+    let args = config::init_config()?;
 
     // if a subcommand was passed, run it and exit without starting the server;
     // subcommands read users.json themselves, so a broken one can't block `update`
-    if let Some(action) = config.args.command.as_ref() {
+    if let Some(action) = args.command.as_ref() {
         return config::handle_command(action).await;
     }
 
     // load users from the users file
     config::load_users()?;
 
-    update::init(config.persistent.update_check);
+    update::init(config::get_settings().update_check);
 
     // initialize subsystems
     //
@@ -73,8 +82,8 @@ async fn main() -> Result<(), errors::Error> {
 
     // start the webhook dispatcher
     //
-    // webhook urls come from command line arguments and the persistent config file
-    webhook::init_webhook_dispatcher(cancel_token.clone());
+    // webhook urls come from command line arguments and secrets.json
+    webhook::init_webhook_dispatcher(cancel_token.clone(), &args.webhook_urls);
 
     // start the sse dispatcher
     //
@@ -83,7 +92,7 @@ async fn main() -> Result<(), errors::Error> {
 
     // start the telegram bot
     //
-    // requires a bot token from BotFather, saved to the persistent config
+    // requires a bot token from BotFather, saved to secrets.json
     // with `config set telegram-token`
     // returns a handle used to shut the bot down, if the bot is enabled
     let tg_bot = bots::telegram::init_bot(cancel_token.clone());

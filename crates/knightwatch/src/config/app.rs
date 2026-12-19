@@ -1,44 +1,92 @@
-use clap::Parser;
-use std::sync::OnceLock;
+use clap::{CommandFactory, FromArgMatches};
+use std::{
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 use super::{
     args::{CliArgs, Command, ConfigAction, ConfigField, UsersAction},
-    persistent::PersistentConfig,
+    secrets::Secrets,
+    settings::Settings,
     store::JsonStore,
     users::Users,
 };
 use crate::prelude::*;
 
-static CONFIG: OnceLock<AppConfig> = OnceLock::new();
+static SETTINGS: OnceLock<Settings> = OnceLock::new();
+static SECRETS: OnceLock<Secrets> = OnceLock::new();
+// unset when no config directory could be found and `--config` wasn't given
+static CONFIG_PATH: OnceLock<PathBuf> = OnceLock::new();
 
-pub struct AppConfig {
-    pub args: CliArgs,
-    pub persistent: PersistentConfig,
-}
-
-impl AppConfig {
-    pub fn server_address(&self) -> String {
-        format!("{}:{}", self.args.host, self.args.port)
-    }
-}
-
+/// The server settings: `config.toml` with the flags typed on the command line applied.
 #[allow(clippy::expect_used)]
-pub fn get_config() -> &'static AppConfig {
-    CONFIG.get().expect("Config not initialized")
+pub fn get_settings() -> &'static Settings {
+    SETTINGS.get().expect("Settings not initialized")
 }
 
-pub fn init_config() -> Result<&'static AppConfig> {
-    let config = AppConfig {
-        args: CliArgs::parse(),
-        persistent: PersistentConfig::load()?,
+/// Bot tokens and stored webhook urls, from `secrets.json`.
+#[allow(clippy::expect_used)]
+pub fn get_secrets() -> &'static Secrets {
+    SECRETS.get().expect("Secrets not initialized")
+}
+
+/// The `config.toml` in use; the app writes `update_check` back to it.
+pub fn config_path() -> Result<&'static Path> {
+    CONFIG_PATH.get().map(PathBuf::as_path).ok_or_else(|| {
+        Error::Config("could not determine the config directory; use --config".to_string())
+    })
+}
+
+/// Parses the command line, loads the settings and secrets, and returns the
+/// parsed flags: the subcommand and `--webhook` urls are read from them.
+pub fn init_config() -> Result<CliArgs> {
+    let matches = CliArgs::command().get_matches();
+    let args = CliArgs::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    let mut legacy = None;
+    if let Ok(path) = Settings::path(&args) {
+        // before the settings are read, so a migrated `update_check` counts now
+        legacy = migrate_config_json(&path);
+        let _ = CONFIG_PATH.set(path);
+    }
+    let settings = match Settings::load(&args, &matches) {
+        Ok((settings, _path)) => settings,
+        // a broken config.toml must not block `update` or `config set`
+        Err(e) if args.command.is_some() => {
+            warn!("{e}; using the defaults");
+            let mut settings = Settings::default();
+            settings.apply_matches(&matches);
+            settings
+        }
+        Err(e) => return Err(e),
     };
-    for warning in config.args.idle_command_flags() {
+    for warning in settings.idle_command_flags() {
         warn!("{warning}");
     }
-    CONFIG
-        .set(config)
-        .map_err(|_| Error::Config("Config already initialized".to_string()))?;
-    Ok(get_config())
+    let already = || Error::Config("Config already initialized".to_string());
+    SETTINGS.set(settings).map_err(|_| already())?;
+    let secrets = match legacy {
+        Some(secrets) => secrets,
+        None => Secrets::load()?,
+    };
+    SECRETS.set(secrets).map_err(|_| already())?;
+    Ok(args)
+}
+
+/// Moves an old `config.json` over; a failure is logged and retried next start.
+/// Returns its tokens when the move failed, so they still work this run.
+fn migrate_config_json(config_toml: &Path) -> Option<Secrets> {
+    let (Some(legacy), Some(secrets)) = (
+        super::paths::config_file_path("config.json"),
+        Secrets::path(),
+    ) else {
+        return None;
+    };
+    let e = super::migrate::migrate_legacy(&legacy, &secrets, config_toml).err()?;
+    warn!(
+        "could not move config.json to secrets.json and config.toml: {e}; \
+         using the tokens and webhook urls in config.json for this run"
+    );
+    super::migrate::legacy_secrets(&legacy, &secrets)
 }
 
 pub async fn handle_command(command: &Command) -> Result<()> {
@@ -53,53 +101,53 @@ pub async fn handle_command(command: &Command) -> Result<()> {
 fn handle_config_action(action: &ConfigAction) -> Result<()> {
     match action {
         ConfigAction::Get { field } => {
-            let config = get_config();
+            let secrets = get_secrets();
             match field {
-                ConfigField::TelegramToken { .. } => match &config.persistent.telegram_token {
+                ConfigField::TelegramToken { .. } => match &secrets.telegram_token {
                     Some(t) => println!("telegram_token = {t}"),
                     None => println!("telegram_token is not set"),
                 },
-                ConfigField::SlackBotToken { .. } => match &config.persistent.slack_bot_token {
+                ConfigField::SlackBotToken { .. } => match &secrets.slack_bot_token {
                     Some(t) => println!("slack_bot_token = {t}"),
                     None => println!("slack_bot_token is not set"),
                 },
-                ConfigField::SlackAppToken { .. } => match &config.persistent.slack_app_token {
+                ConfigField::SlackAppToken { .. } => match &secrets.slack_app_token {
                     Some(t) => println!("slack_app_token = {t}"),
                     None => println!("slack_app_token is not set"),
                 },
                 ConfigField::WebhookUrls { .. } => {
-                    if config.persistent.webhook_urls.is_empty() {
+                    if secrets.webhook_urls.is_empty() {
                         println!("no webhook_urls configured");
                     } else {
-                        for url in &config.persistent.webhook_urls {
+                        for url in &secrets.webhook_urls {
                             println!("webhook_url = {url}");
                         }
                     }
                 }
                 ConfigField::UpdateCheck { .. } => {
-                    println!("update_check = {}", config.persistent.update_check);
+                    println!("update_check = {}", get_settings().update_check);
                 }
             }
         }
         ConfigAction::Set { field } => {
-            let mut persistent = PersistentConfig::load()?;
+            let mut secrets = Secrets::load()?;
             match field {
                 ConfigField::UpdateCheck { value: Some(on) } => {
-                    persistent.update_check = *on;
-                    persistent.save()?;
-                    println!("update_check set to {on}.");
+                    let path = config_path()?;
+                    super::toml_file::set_update_check(path, *on)?;
+                    println!("update_check set to {on} in {}.", path.display());
                 }
                 ConfigField::UpdateCheck { value: None } => {
                     println!("No action: provide true or false.");
                 }
                 ConfigField::TelegramToken { value, clear } => {
                     if *clear {
-                        persistent.telegram_token = None;
-                        persistent.save()?;
+                        secrets.telegram_token = None;
+                        secrets.save()?;
                         println!("telegram_token cleared.");
                     } else if value.is_some() {
-                        persistent.telegram_token.clone_from(value);
-                        persistent.save()?;
+                        secrets.telegram_token.clone_from(value);
+                        secrets.save()?;
                         println!("telegram_token updated.");
                     } else {
                         println!("No action: provide a value or --clear.");
@@ -107,7 +155,7 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                 }
                 ConfigField::SlackBotToken { value, clear } => {
                     set_token(
-                        &mut persistent,
+                        &mut secrets,
                         "slack_bot_token",
                         |p| &mut p.slack_bot_token,
                         value.as_ref(),
@@ -116,7 +164,7 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                 }
                 ConfigField::SlackAppToken { value, clear } => {
                     set_token(
-                        &mut persistent,
+                        &mut secrets,
                         "slack_app_token",
                         |p| &mut p.slack_app_token,
                         value.as_ref(),
@@ -125,12 +173,12 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                 }
                 ConfigField::WebhookUrls { add, remove, clear } => {
                     if *clear {
-                        persistent.webhook_urls.clear();
+                        secrets.webhook_urls.clear();
                         println!("webhook_urls cleared.");
                     } else {
                         for url in remove {
-                            if persistent.webhook_urls.contains(url) {
-                                persistent.webhook_urls.retain(|u| u != url);
+                            if secrets.webhook_urls.contains(url) {
+                                secrets.webhook_urls.retain(|u| u != url);
                                 println!("webhook_url removed: {url}");
                             } else {
                                 println!("webhook_url not found: {url}");
@@ -139,10 +187,10 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                         for url in add {
                             match crate::webhook::WebhookTarget::parse(url) {
                                 Ok(_) => {
-                                    if persistent.webhook_urls.contains(url) {
+                                    if secrets.webhook_urls.contains(url) {
                                         println!("webhook_url already exists: {url}");
                                     } else {
-                                        persistent.webhook_urls.push(url.clone());
+                                        secrets.webhook_urls.push(url.clone());
                                         println!("webhook_url added: {url}");
                                     }
                                 }
@@ -152,7 +200,7 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
                             }
                         }
                     }
-                    persistent.save()?;
+                    secrets.save()?;
                 }
             }
         }
@@ -162,19 +210,19 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
 
 #[allow(clippy::print_stdout)]
 fn set_token(
-    persistent: &mut PersistentConfig,
+    secrets: &mut Secrets,
     name: &str,
-    field: fn(&mut PersistentConfig) -> &mut Option<String>,
+    field: fn(&mut Secrets) -> &mut Option<String>,
     value: Option<&String>,
     clear: bool,
 ) -> Result<()> {
     if clear {
-        *field(persistent) = None;
-        persistent.save()?;
+        *field(secrets) = None;
+        secrets.save()?;
         println!("{name} cleared.");
     } else if let Some(value) = value {
-        *field(persistent) = Some(value.clone());
-        persistent.save()?;
+        *field(secrets) = Some(value.clone());
+        secrets.save()?;
         println!("{name} updated.");
     } else {
         println!("No action: provide a value or --clear.");

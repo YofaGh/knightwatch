@@ -1,7 +1,5 @@
-#![allow(clippy::unused_self)]
-
 use clap::Subcommand;
-use std::time::Duration;
+use std::path::PathBuf;
 
 #[allow(clippy::struct_excessive_bools)]
 #[derive(clap::Parser, Debug)]
@@ -9,6 +7,11 @@ use std::time::Duration;
 pub struct CliArgs {
     #[command(subcommand)]
     pub command: Option<Command>,
+
+    /// Settings file to read instead of config.toml in the config directory.
+    /// Flags given on the command line win over the file.
+    #[arg(long, value_name = "PATH")]
+    pub config: Option<PathBuf>,
 
     /// Host address for the API server (use 0.0.0.0 to listen on every interface)
     #[arg(long, default_value = "127.0.0.1")]
@@ -138,97 +141,9 @@ pub struct CliArgs {
     pub allow_docker_commands: bool,
 }
 
-impl CliArgs {
-    pub const fn session_timeouts(&self) -> (Duration, Duration) {
-        let idle = if self.session_idle_timeout_mins == 0 {
-            Duration::MAX
-        } else {
-            Duration::from_secs(self.session_idle_timeout_mins.saturating_mul(60))
-        };
-        let ttl = if self.session_ttl_hours == 0 {
-            Duration::MAX
-        } else {
-            Duration::from_secs(self.session_ttl_hours.saturating_mul(3600))
-        };
-        (idle, ttl)
-    }
-
-    pub const fn is_blind(&self) -> bool {
-        #[cfg(feature = "screenshot")]
-        return self.blind;
-        #[cfg(not(feature = "screenshot"))]
-        return true;
-    }
-
-    pub const fn is_screen_commands_allowed(&self) -> bool {
-        #[cfg(feature = "screenshot")]
-        return self.allow_screen_commands;
-        #[cfg(not(feature = "screenshot"))]
-        return false;
-    }
-
-    pub const fn is_systemd_enabled(&self) -> bool {
-        #[cfg(target_os = "linux")]
-        return self.systemd;
-        #[cfg(not(target_os = "linux"))]
-        return false;
-    }
-
-    pub const fn is_systemd_commands_allowed(&self) -> bool {
-        #[cfg(target_os = "linux")]
-        return self.allow_systemd_commands;
-        #[cfg(not(target_os = "linux"))]
-        return false;
-    }
-
-    // Commands only take effect while their tracker runs. Process commands are
-    // left out: `--allow-process-commands` starts the process tracker itself.
-
-    pub const fn screen_commands_active(&self) -> bool {
-        !self.is_blind() && self.is_screen_commands_allowed()
-    }
-
-    pub const fn system_resources_commands_active(&self) -> bool {
-        self.system_resources && self.allow_system_resources_commands
-    }
-
-    pub const fn systemd_commands_active(&self) -> bool {
-        self.is_systemd_enabled() && self.is_systemd_commands_allowed()
-    }
-
-    pub const fn docker_commands_active(&self) -> bool {
-        self.docker && self.allow_docker_commands
-    }
-
-    /// A warning for each command flag that does nothing because its tracker is off.
-    pub fn idle_command_flags(&self) -> Vec<&'static str> {
-        [
-            (
-                self.is_screen_commands_allowed() && !self.screen_commands_active(),
-                "--allow-screen-commands has no effect with --blind",
-            ),
-            (
-                self.allow_system_resources_commands && !self.system_resources_commands_active(),
-                "--allow-system-resources-commands has no effect without --system-resources",
-            ),
-            (
-                self.is_systemd_commands_allowed() && !self.systemd_commands_active(),
-                "--allow-systemd-commands has no effect without --systemd",
-            ),
-            (
-                self.allow_docker_commands && !self.docker_commands_active(),
-                "--allow-docker-commands has no effect without --docker",
-            ),
-        ]
-        .into_iter()
-        .filter_map(|(idle, warning)| idle.then_some(warning))
-        .collect()
-    }
-}
-
 #[derive(Subcommand, Debug)]
 pub enum Command {
-    /// Manage persistent configuration
+    /// Manage secrets (secrets.json) and the update check (config.toml)
     Config {
         #[command(subcommand)]
         action: ConfigAction,

@@ -17,7 +17,7 @@ pub async fn auth_middleware(
     let Some(token) = token else {
         return Err(StatusCode::UNAUTHORIZED);
     };
-    let (idle, ttl) = get_config().args.session_timeouts();
+    let (idle, ttl) = get_settings().session_timeouts();
     let user = super::session::get_sessions()
         .write()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?

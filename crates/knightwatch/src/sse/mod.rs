@@ -28,7 +28,7 @@ fn publish(payload: EventPayload) {
 }
 
 pub fn init_sse_dispatcher(cancel_token: tokio_util::sync::CancellationToken) {
-    if get_config().args.no_api {
+    if !get_settings().api.enabled {
         return;
     }
     tokio::spawn(dispatcher::run_dispatcher(cancel_token));

@@ -1,5 +1,6 @@
-#[derive(serde::Serialize, serde::Deserialize)]
-pub struct PersistentConfig {
+/// Bot tokens and webhook urls, in `secrets.json` (webhook urls carry secrets too).
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub struct Secrets {
     pub telegram_token: Option<String>,
     #[serde(default)]
     pub slack_bot_token: Option<String>,
@@ -7,32 +8,13 @@ pub struct PersistentConfig {
     pub slack_app_token: Option<String>,
     #[serde(default)]
     pub webhook_urls: Vec<String>,
-    /// Check GitHub for a newer knightwatch; on unless turned off.
-    #[serde(default = "on")]
-    pub update_check: bool,
-}
-
-const fn on() -> bool {
-    true
-}
-
-impl Default for PersistentConfig {
-    fn default() -> Self {
-        Self {
-            telegram_token: None,
-            slack_bot_token: None,
-            slack_app_token: None,
-            webhook_urls: vec![],
-            update_check: true,
-        }
-    }
 }
 
 // hand-written so `{:?}` never prints the bot token or webhook urls (Slack and
 // Discord urls carry their secret in the url itself)
-impl std::fmt::Debug for PersistentConfig {
+impl std::fmt::Debug for Secrets {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.debug_struct("PersistentConfig")
+        f.debug_struct("Secrets")
             .field(
                 "telegram_token",
                 &self.telegram_token.as_ref().map(|_| "[redacted]"),
@@ -46,14 +28,13 @@ impl std::fmt::Debug for PersistentConfig {
                 &self.slack_app_token.as_ref().map(|_| "[redacted]"),
             )
             .field("webhook_urls", &self.webhook_urls.len())
-            .field("update_check", &self.update_check)
             .finish()
     }
 }
 
-impl super::store::JsonStore for PersistentConfig {
-    const NAME: &'static str = "config";
+impl super::store::JsonStore for Secrets {
+    const NAME: &'static str = "secrets";
     fn path() -> Option<std::path::PathBuf> {
-        super::paths::config_file_path("config.json")
+        super::paths::config_file_path("secrets.json")
     }
 }

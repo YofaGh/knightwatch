@@ -108,30 +108,32 @@ pub async fn recv_or_pending<T: Clone>(rx: &mut Option<broadcast::Receiver<T>>, 
 }
 
 pub async fn get_info() -> Info {
-    info_from(get_config(), crate::process_tracker::get_root_pids().await)
+    info_from(
+        get_settings(),
+        crate::process_tracker::get_root_pids().await,
+    )
 }
 
 /// Command flags read as "commands possible": a flag whose tracker is off is
 /// reported false, matching the routes `create_routers` mounts.
-const fn info_from(config: &crate::config::AppConfig, pid: Vec<u32>) -> Info {
-    let args = &config.args;
+const fn info_from(s: &crate::config::Settings, pid: Vec<u32>) -> Info {
     Info {
-        auth_enabled: args.enable_auth,
-        shutdown_enabled: args.enable_shutdown,
-        blind: args.is_blind(),
+        auth_enabled: s.api.enable_auth,
+        shutdown_enabled: s.api.enable_shutdown,
+        blind: s.is_blind(),
         pid,
-        top_processes: args.top_processes,
-        limit_processes: args.limit_processes,
-        telegram_bot: args.telegram,
-        slack_bot: args.slack,
-        system_resources: args.system_resources,
-        systemd: args.is_systemd_enabled(),
-        docker: args.docker,
-        allow_process_commands: args.allow_process_commands,
-        allow_screen_commands: args.screen_commands_active(),
-        allow_system_resources_commands: args.system_resources_commands_active(),
-        allow_systemd_commands: args.systemd_commands_active(),
-        allow_docker_commands: args.docker_commands_active(),
+        top_processes: s.trackers.top_processes,
+        limit_processes: s.trackers.limit_processes,
+        telegram_bot: s.bots.telegram,
+        slack_bot: s.bots.slack,
+        system_resources: s.trackers.system_resources,
+        systemd: s.is_systemd_enabled(),
+        docker: s.trackers.docker,
+        allow_process_commands: s.commands.process,
+        allow_screen_commands: s.screen_commands_active(),
+        allow_system_resources_commands: s.system_resources_commands_active(),
+        allow_systemd_commands: s.systemd_commands_active(),
+        allow_docker_commands: s.docker_commands_active(),
     }
 }
 

@@ -8,13 +8,16 @@ pub use target::WebhookTarget;
 
 use crate::prelude::*;
 
-pub fn init_webhook_dispatcher(cancel_token: tokio_util::sync::CancellationToken) {
-    let config = get_config();
-    if !config.args.with_webhook && config.args.webhook_urls.is_empty() {
+/// `flag_urls` are the `--webhook` urls; stored ones come from the secrets.
+pub fn init_webhook_dispatcher(
+    cancel_token: tokio_util::sync::CancellationToken,
+    flag_urls: &[String],
+) {
+    if !get_settings().webhooks.enabled {
         return;
     }
-    let mut raw_urls = config.persistent.webhook_urls.clone();
-    raw_urls.extend(config.args.webhook_urls.clone());
+    let mut raw_urls = get_secrets().webhook_urls.clone();
+    raw_urls.extend_from_slice(flag_urls);
     raw_urls.dedup();
     if raw_urls.is_empty() {
         return;
