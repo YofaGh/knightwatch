@@ -1,7 +1,5 @@
 #[cfg(unix)]
 mod imp;
-#[cfg(unix)]
-mod proxies;
 
 #[cfg(unix)]
 #[tokio::main]
