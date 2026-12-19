@@ -548,7 +548,6 @@ fn secrets_default_is_empty() {
 }
 
 // update_check lives in config.toml now; an old file's key is ignored here
-// (migration moves it, Task 5).
 #[test]
 fn secrets_ignore_a_leftover_update_check() {
     let parsed: Secrets =

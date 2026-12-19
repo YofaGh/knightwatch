@@ -526,3 +526,94 @@ fn missing_default_file_is_all_defaults() {
     let s = Settings::read(&dir.path().join("config.toml"), false).unwrap();
     assert_eq!(s, Settings::default());
 }
+
+// ---------------------------------------------------------------------------
+// config.example.toml stays in step with the code
+// ---------------------------------------------------------------------------
+
+const EXAMPLE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/config.example.toml"));
+
+/// `# key = value` and `# [section]` become live lines; prose stays a comment.
+fn uncomment_setting(line: &str) -> &str {
+    let Some(rest) = line.strip_prefix("# ") else {
+        return line;
+    };
+    let is_key = rest.split_once(" = ").is_some_and(|(key, _)| {
+        !key.is_empty() && key.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+    });
+    if rest.starts_with('[') || is_key {
+        rest
+    } else {
+        line
+    }
+}
+
+#[test]
+fn example_file_as_shipped_parses_to_defaults() {
+    assert_eq!(
+        Settings::parse(EXAMPLE, Path::new("config.example.toml")).unwrap(),
+        Settings::default()
+    );
+}
+
+#[test]
+fn example_file_uncommented_equals_defaults() {
+    let uncommented: String = EXAMPLE
+        .lines()
+        .map(uncomment_setting)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(
+        Settings::parse(&uncommented, Path::new("config.example.toml")).unwrap(),
+        Settings::default(),
+        "{uncommented}"
+    );
+}
+
+// every key must appear, so the uncommented check above can't pass on an
+// example that just leaves keys out
+#[test]
+fn example_file_lists_every_key() {
+    let keys: Vec<&str> = EXAMPLE
+        .lines()
+        .map(uncomment_setting)
+        .filter_map(|l| l.split_once(" = ").map(|(k, _)| k))
+        .collect();
+    for key in [
+        "update_check",
+        "enabled",
+        "host",
+        "port",
+        "enable_auth",
+        "enable_shutdown",
+        "dashboard",
+        "session_idle_timeout_mins",
+        "session_ttl_hours",
+        "pids",
+        "system_resources",
+        "top_processes",
+        "limit_processes",
+        "systemd",
+        "docker",
+        "screen_capture",
+        "process",
+        "screen",
+        "telegram",
+        "slack",
+    ] {
+        assert!(keys.contains(&key), "config.example.toml has no `{key}`");
+    }
+    let sections: Vec<&str> = EXAMPLE.lines().filter(|l| l.starts_with("# [")).collect();
+    assert_eq!(
+        sections,
+        [
+            "# [api]",
+            "# [trackers]",
+            "# [commands]",
+            "# [sockets.tcp]",
+            "# [sockets.ws]",
+            "# [bots]",
+            "# [webhooks]"
+        ]
+    );
+}
