@@ -1,5 +1,8 @@
 use clap::{CommandFactory, FromArgMatches};
-use std::sync::OnceLock;
+use std::{
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 use super::{
     args::{CliArgs, Command, ConfigAction, ConfigField, UsersAction},
@@ -12,6 +15,8 @@ use crate::prelude::*;
 
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
 static SECRETS: OnceLock<Secrets> = OnceLock::new();
+// unset when no config directory could be found and `--config` wasn't given
+static CONFIG_PATH: OnceLock<PathBuf> = OnceLock::new();
 
 /// The server settings: `config.toml` with the flags typed on the command line applied.
 #[allow(clippy::expect_used)]
@@ -25,16 +30,29 @@ pub fn get_secrets() -> &'static Secrets {
     SECRETS.get().expect("Secrets not initialized")
 }
 
+/// The `config.toml` in use; the app writes `update_check` back to it.
+pub fn config_path() -> Result<&'static Path> {
+    CONFIG_PATH.get().map(PathBuf::as_path).ok_or_else(|| {
+        Error::Config("could not determine the config directory; use --config".to_string())
+    })
+}
+
 /// Parses the command line, loads the settings and secrets, and returns the
 /// parsed flags: the subcommand and `--webhook` urls are read from them.
 pub fn init_config() -> Result<CliArgs> {
     let matches = CliArgs::command().get_matches();
     let args = CliArgs::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     let settings = match Settings::load(&args, &matches) {
-        Ok((settings, _path)) => settings,
+        Ok((settings, path)) => {
+            let _ = CONFIG_PATH.set(path);
+            settings
+        }
         // a broken config.toml must not block `update` or `config set`
         Err(e) if args.command.is_some() => {
             warn!("{e}; using the defaults");
+            if let Ok(path) = Settings::path(&args) {
+                let _ = CONFIG_PATH.set(path);
+            }
             let mut settings = Settings::default();
             settings.apply_matches(&matches);
             settings
@@ -93,9 +111,10 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
         ConfigAction::Set { field } => {
             let mut secrets = Secrets::load()?;
             match field {
-                // shortcut: saving to config.toml comes with toml_edit (Task 4)
-                ConfigField::UpdateCheck { value: Some(_) } => {
-                    return Err(Error::Config("not available yet".to_string()));
+                ConfigField::UpdateCheck { value: Some(on) } => {
+                    let path = config_path()?;
+                    super::toml_file::set_update_check(path, *on)?;
+                    println!("update_check set to {on} in {}.", path.display());
                 }
                 ConfigField::UpdateCheck { value: None } => {
                     println!("No action: provide true or false.");

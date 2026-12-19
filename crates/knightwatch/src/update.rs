@@ -64,11 +64,8 @@ pub fn status() -> UpdateStatus {
 }
 
 /// Turns the automatic check on or off and saves it to `config.toml`.
-// shortcut: saving to config.toml comes with toml_edit (Task 4); until then this errors.
 pub fn set_enabled(enabled: bool) -> Result<()> {
-    if enabled != ENABLED.load(Ordering::Relaxed) {
-        return Err(Error::Config("not available yet".to_string()));
-    }
+    crate::config::set_update_check(crate::config::config_path()?, enabled)?;
     ENABLED.store(enabled, Ordering::Relaxed);
     if enabled {
         WAKE.notify_one();

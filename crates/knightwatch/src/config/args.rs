@@ -143,7 +143,7 @@ pub struct CliArgs {
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
-    /// Manage persistent configuration
+    /// Manage secrets (secrets.json) and the update check (config.toml)
     Config {
         #[command(subcommand)]
         action: ConfigAction,
