@@ -35,14 +35,15 @@ pub async fn install_update() -> (StatusCode, String) {
     }
 }
 
-pub async fn set_update_check(Json(body): Json<UpdateCheckRequest>) -> StatusCode {
-    match crate::update::set_enabled(body.enabled) {
-        Ok(()) => StatusCode::NO_CONTENT,
-        Err(e) => {
-            tracing::error!("cannot save update_check: {e}");
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
-    }
+/// A refusal carries its reason: the dashboard shows the body.
+pub async fn set_update_check(
+    Json(body): Json<UpdateCheckRequest>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    crate::update::set_enabled(body.enabled).map_err(|e| {
+        tracing::error!("cannot save update_check: {e}");
+        (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+    })?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn health() -> Json<HealthResponse> {

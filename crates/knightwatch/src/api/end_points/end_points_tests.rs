@@ -68,3 +68,15 @@ async fn out_of_range_thresholds_are_a_bad_request() {
     let result = super::system_resources::resources_set_thresholds(user(), body).await;
     assert_eq!(status(result), StatusCode::BAD_REQUEST);
 }
+
+// the dashboard shows the body, so the reason must be in it, not just a 500
+#[cfg(feature = "container")]
+#[tokio::test]
+async fn set_update_check_explains_the_refusal() {
+    let request = Json(kw_types::api::UpdateCheckRequest { enabled: true });
+    let (code, body) = super::common::set_update_check(request)
+        .await
+        .expect_err("the container build refuses the toggle");
+    assert_eq!(code, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(body.contains(crate::update::IN_CONTAINER), "{body}");
+}
