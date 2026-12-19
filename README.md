@@ -119,6 +119,8 @@ chmod +x knightwatch-headless
 ./knightwatch-headless
 ```
 
+The archive also has `config.example.toml`, a commented list of every setting (see [Config file](#config-file)).
+
 ### Pre-built Binaries
 
 Standalone binaries for all supported platforms are on the [Releases page](https://github.com/YofaGh/knightwatch/releases/latest).
@@ -188,7 +190,23 @@ kwtui                                     # full-screen TUI
 
 Set `RUST_LOG` to change log verbosity, e.g. `RUST_LOG=debug knightwatch --pid <PID>`.
 
-See [Configuration](https://github.com/YofaGh/knightwatch/wiki/Configuration) in the wiki for every flag, stored settings and file locations.
+### Config file
+
+Instead of flags, put the settings in `config.toml` (`~/.config/knightwatch/` on Linux, `~/Library/Application Support/com.knightwatch/` on macOS, `%APPDATA%\knightwatch\config\` on Windows), or point at another file with `--config <path>`:
+
+```toml
+[api]
+host = "0.0.0.0"
+enable_auth = true
+
+[trackers]
+system_resources = true
+docker = true
+```
+
+A flag you type wins over the file. Every setting, with its default, is in [`config.example.toml`](crates/knightwatch/config.example.toml), which also ships in the release archives. Bot tokens and webhook URLs are secrets and stay out of it: `knightwatch config set …` saves them to `secrets.json`.
+
+See [Configuration](https://github.com/YofaGh/knightwatch/wiki/Configuration) in the wiki for every flag, the config file, secrets and file locations.
 
 ### Bots and Webhooks
 
