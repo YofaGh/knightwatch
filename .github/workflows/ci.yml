@@ -63,6 +63,17 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo clippy --locked -p knightwatch --no-default-features --all-targets
 
+      # --all-features includes `container`, which swaps the systemd helper
+      # out, so lint the bare-metal build (the release binaries) on its own.
+      - name: Clippy knightwatch (default features)
+        if: runner.os == 'Linux'
+        run: cargo clippy --locked -p knightwatch --all-targets
+
+      # Exactly what the Dockerfile builds, so a broken image fails here, not at release.
+      - name: Clippy knightwatch (Docker image build)
+        if: runner.os == 'Linux'
+        run: cargo clippy --locked -p knightwatch --no-default-features --features container --all-targets
+
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -95,6 +106,16 @@ jobs:
       - name: Test knightwatch (no default features)
         if: runner.os == 'Linux'
         run: cargo test --locked -p knightwatch --no-default-features
+
+      # --all-features includes `container`; this runs the bare-metal systemd
+      # helper path and the update check the release binaries ship with.
+      - name: Test knightwatch (default features)
+        if: runner.os == 'Linux'
+        run: cargo test --locked -p knightwatch
+
+      - name: Test knightwatch (Docker image build)
+        if: runner.os == 'Linux'
+        run: cargo test --locked -p knightwatch --no-default-features --features container
 
   dashboard:
     runs-on: ubuntu-24.04
