@@ -81,3 +81,33 @@ fn set_update_check_on_read_only_dir_says_edit_by_hand() {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "# mine\n");
     }
 }
+
+// dotfile managers (stow) link config.toml elsewhere: the write must go to the
+// real file and keep the link. Skipped where links can't be made (Windows
+// without developer mode).
+#[test]
+fn set_update_check_writes_through_a_symlink() {
+    let dir = tempfile::tempdir().unwrap();
+    let real = dir.path().join("real.toml");
+    let link = dir.path().join("config.toml");
+    std::fs::write(&real, "# mine\n").unwrap();
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(&real, &link);
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file(&real, &link);
+    if made.is_err() {
+        return;
+    }
+    set_update_check(&link, false).unwrap();
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    let text = std::fs::read_to_string(&real).unwrap();
+    assert!(
+        text.contains("# mine") && text.contains("update_check = false"),
+        "{text}"
+    );
+}

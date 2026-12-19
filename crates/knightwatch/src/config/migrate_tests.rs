@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    migrate::{Migration, migrate_legacy},
+    migrate::{Migration, legacy_secrets, migrate_legacy},
     secrets::Secrets,
     settings::Settings,
 };
@@ -124,4 +124,31 @@ fn migrated_secrets_are_owner_only() {
     migrate(&f).unwrap();
     let mode = std::fs::metadata(&f.secrets).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
+}
+
+// a migration that keeps failing (e.g. a read-only config.toml) must not
+// leave the bots and webhooks without their tokens
+#[test]
+fn failed_migration_still_offers_the_legacy_tokens() {
+    let f = files(Some(
+        r#"{"telegram_token":"t","webhook_urls":["https://h"],"update_check":false}"#,
+    ));
+    std::fs::write(&f.toml, "[api\n").unwrap();
+    assert!(migrate(&f).is_err());
+    let s = legacy_secrets(&f.legacy, &f.secrets).unwrap();
+    assert_eq!(s.telegram_token.as_deref(), Some("t"));
+    assert_eq!(s.webhook_urls, vec!["https://h"]);
+}
+
+#[test]
+fn legacy_tokens_are_not_used_once_secrets_exist() {
+    let f = files(Some(r#"{"telegram_token":"old"}"#));
+    std::fs::write(&f.secrets, r#"{"telegram_token":"new"}"#).unwrap();
+    assert!(legacy_secrets(&f.legacy, &f.secrets).is_none());
+}
+
+#[test]
+fn no_legacy_file_offers_nothing() {
+    let f = files(None);
+    assert!(legacy_secrets(&f.legacy, &f.secrets).is_none());
 }

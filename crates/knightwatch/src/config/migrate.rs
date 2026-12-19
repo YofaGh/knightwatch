@@ -39,3 +39,14 @@ pub fn migrate_legacy(legacy: &Path, secrets: &Path, config_toml: &Path) -> Resu
     info!("moved {} to {}", legacy.display(), secrets.display());
     Ok(Migration::Migrated)
 }
+
+/// The tokens in an old `config.json` while `secrets.json` doesn't exist yet:
+/// a migration that keeps failing (say a read-only `config.toml`) must not
+/// leave the bots and webhooks without them.
+pub fn legacy_secrets(legacy: &Path, secrets: &Path) -> Option<Secrets> {
+    if secrets.exists() {
+        return None;
+    }
+    let text = std::fs::read_to_string(legacy).ok()?;
+    serde_json::from_str(&text).ok()
+}
