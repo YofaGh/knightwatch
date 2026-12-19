@@ -202,7 +202,7 @@ impl SlackState {
     pub fn new() -> Self {
         Self {
             team_id: Arc::new(OnceLock::new()),
-            auth_enabled: crate::config::get_config().args.enable_auth,
+            auth_enabled: crate::config::get_settings().api.enable_auth,
             recipients: Arc::new(Mutex::new(HashSet::new())),
             dm_channels: Arc::new(Mutex::new(HashMap::new())),
         }

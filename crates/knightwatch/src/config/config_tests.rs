@@ -10,10 +10,9 @@
 
 use clap::Parser;
 use serde::{Deserialize, Serialize};
-use std::{cell::RefCell, collections::HashSet, path::PathBuf, time::Duration};
+use std::{cell::RefCell, collections::HashSet, path::PathBuf};
 
 use super::{
-    AppConfig,
     args::{CliArgs, Command, ConfigAction, ConfigField, UsersAction},
     paths,
     persistent::PersistentConfig,
@@ -650,6 +649,7 @@ fn persistent_config_and_users_use_their_own_files() {
 fn defaults() {
     let args = parse(&[]);
     assert!(args.command.is_none());
+    assert!(args.config.is_none());
     assert_eq!(args.host, "127.0.0.1");
     assert_eq!(args.port, 8083);
     assert!(!args.enable_auth);
@@ -749,132 +749,27 @@ fn bad_values_are_rejected() {
 }
 
 #[test]
+fn config_flag_takes_a_path() {
+    assert_eq!(
+        parse(&["--config", "/etc/kw.toml"]).config,
+        Some(PathBuf::from("/etc/kw.toml"))
+    );
+}
+
+#[test]
 fn server_address_joins_host_and_port() {
-    let default = AppConfig {
-        args: parse(&[]),
-        persistent: PersistentConfig::default(),
-    };
+    let default = super::Settings::from_argv(&[]);
     assert_eq!(default.server_address(), "127.0.0.1:8083");
-    let custom = AppConfig {
-        args: parse(&["--host", "0.0.0.0", "--port", "9000"]),
-        persistent: PersistentConfig::default(),
-    };
+    let custom = super::Settings::from_argv(&["--host", "0.0.0.0", "--port", "9000"]);
     assert_eq!(custom.server_address(), "0.0.0.0:9000");
 }
 
 // Documents why handler tests cannot run in-process: the config is a
 // write-once static that nothing in the test binary sets.
 #[test]
-#[should_panic(expected = "Config not initialized")]
-fn get_config_panics_before_init() {
-    let _ = super::get_config();
-}
-
-// ---------------------------------------------------------------------------
-// CliArgs: session timeouts
-// ---------------------------------------------------------------------------
-
-#[test]
-fn session_timeouts_default_values() {
-    let (idle, ttl) = parse(&[]).session_timeouts();
-    assert_eq!(idle, Duration::from_mins(30));
-    assert_eq!(ttl, Duration::from_hours(12));
-}
-
-#[test]
-fn session_timeouts_use_the_given_values() {
-    let (idle, ttl) = parse(&[
-        "--session-idle-timeout-mins",
-        "5",
-        "--session-ttl-hours",
-        "2",
-    ])
-    .session_timeouts();
-    assert_eq!(idle, Duration::from_secs(300));
-    assert_eq!(ttl, Duration::from_secs(7200));
-}
-
-// 0 disables expiry by returning `Duration::MAX`. The session code only
-// compares it with elapsed time, never adds it to an `Instant`, so it is safe.
-#[test]
-fn session_timeouts_zero_means_unlimited() {
-    let (idle, ttl) = parse(&[
-        "--session-idle-timeout-mins",
-        "0",
-        "--session-ttl-hours",
-        "0",
-    ])
-    .session_timeouts();
-    assert_eq!(idle, Duration::MAX);
-    assert_eq!(ttl, Duration::MAX);
-}
-
-#[test]
-fn session_timeouts_zero_applies_to_each_value_separately() {
-    let (idle, ttl) = parse(&["--session-idle-timeout-mins", "0"]).session_timeouts();
-    assert_eq!(idle, Duration::MAX);
-    assert_eq!(ttl, Duration::from_hours(12));
-}
-
-// huge values saturate instead of overflowing.
-#[test]
-fn session_timeouts_huge_values_should_not_overflow() {
-    let huge = u64::MAX.to_string();
-    let (idle, ttl) = parse(&[
-        "--session-idle-timeout-mins",
-        &huge,
-        "--session-ttl-hours",
-        &huge,
-    ])
-    .session_timeouts();
-    let hundred_years = Duration::from_hours(876_000);
-    assert!(idle > hundred_years, "{idle:?}");
-    assert!(ttl > hundred_years, "{ttl:?}");
-}
-
-// ---------------------------------------------------------------------------
-// CliArgs: cfg-gated helpers
-// ---------------------------------------------------------------------------
-
-#[test]
-fn blind_helper_follows_the_screenshot_feature() {
-    let args = parse(&[]);
-    #[cfg(feature = "screenshot")]
-    {
-        assert!(!args.is_blind());
-        assert!(parse(&["--blind"]).is_blind());
-    }
-    #[cfg(not(feature = "screenshot"))]
-    {
-        assert!(args.is_blind());
-    }
-}
-
-#[test]
-fn screen_commands_helper_follows_the_screenshot_feature() {
-    let args = parse(&[]);
-    #[cfg(feature = "screenshot")]
-    {
-        assert!(!args.is_screen_commands_allowed());
-        assert!(parse(&["--allow-screen-commands"]).is_screen_commands_allowed());
-    }
-    #[cfg(not(feature = "screenshot"))]
-    {
-        assert!(!args.is_screen_commands_allowed());
-    }
-}
-
-#[test]
-fn systemd_helpers_follow_the_platform() {
-    let args = parse(&[]);
-    assert!(!args.is_systemd_enabled());
-    assert!(!args.is_systemd_commands_allowed());
-    #[cfg(target_os = "linux")]
-    {
-        let on = parse(&["--systemd", "--allow-systemd-commands"]);
-        assert!(on.is_systemd_enabled());
-        assert!(on.is_systemd_commands_allowed());
-    }
+#[should_panic(expected = "Settings not initialized")]
+fn get_settings_panics_before_init() {
+    let _ = super::get_settings();
 }
 
 // ---------------------------------------------------------------------------
@@ -1026,54 +921,6 @@ fn conflicting_config_options_are_rejected() {
             "http://a"
         ]),
         clap::error::ErrorKind::ArgumentConflict
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Command flags without their tracker
-// ---------------------------------------------------------------------------
-
-#[test]
-fn a_command_flag_without_its_tracker_is_reported() {
-    assert_eq!(
-        parse(&["--allow-docker-commands"]).idle_command_flags(),
-        ["--allow-docker-commands has no effect without --docker"]
-    );
-    assert_eq!(
-        parse(&["--allow-system-resources-commands"]).idle_command_flags(),
-        ["--allow-system-resources-commands has no effect without --system-resources"]
-    );
-}
-
-#[test]
-fn a_command_flag_with_its_tracker_is_not_reported() {
-    let args = parse(&[
-        "--docker",
-        "--allow-docker-commands",
-        "--system-resources",
-        "--allow-system-resources-commands",
-    ]);
-    assert_eq!(args.idle_command_flags(), Vec::<&str>::new());
-}
-
-#[test]
-fn process_commands_start_their_own_tracker_so_are_never_reported() {
-    assert_eq!(
-        parse(&["--allow-process-commands"]).idle_command_flags(),
-        Vec::<&str>::new()
-    );
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn systemd_commands_without_systemd_are_reported() {
-    assert_eq!(
-        parse(&["--allow-systemd-commands"]).idle_command_flags(),
-        ["--allow-systemd-commands has no effect without --systemd"]
-    );
-    assert_eq!(
-        parse(&["--systemd", "--allow-systemd-commands"]).idle_command_flags(),
-        Vec::<&str>::new()
     );
 }
 

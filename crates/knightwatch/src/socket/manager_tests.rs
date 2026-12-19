@@ -9,7 +9,7 @@
 
 //! The manager loop over real TCP clients, driven step by step so the client
 //! map can be checked. Queries, commands, `Shutdown` and event broadcast read
-//! `get_config()`, which unit tests cannot set, so only the
+//! `get_settings()`, which unit tests cannot set, so only the
 //! config-free paths are here.
 
 use std::time::Duration;

@@ -1,44 +1,55 @@
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches};
 use std::sync::OnceLock;
 
 use super::{
     args::{CliArgs, Command, ConfigAction, ConfigField, UsersAction},
     persistent::PersistentConfig,
+    settings::Settings,
     store::JsonStore,
     users::Users,
 };
 use crate::prelude::*;
 
-static CONFIG: OnceLock<AppConfig> = OnceLock::new();
+static SETTINGS: OnceLock<Settings> = OnceLock::new();
+static SECRETS: OnceLock<PersistentConfig> = OnceLock::new();
 
-pub struct AppConfig {
-    pub args: CliArgs,
-    pub persistent: PersistentConfig,
-}
-
-impl AppConfig {
-    pub fn server_address(&self) -> String {
-        format!("{}:{}", self.args.host, self.args.port)
-    }
-}
-
+/// The server settings: `config.toml` with the flags typed on the command line applied.
 #[allow(clippy::expect_used)]
-pub fn get_config() -> &'static AppConfig {
-    CONFIG.get().expect("Config not initialized")
+pub fn get_settings() -> &'static Settings {
+    SETTINGS.get().expect("Settings not initialized")
 }
 
-pub fn init_config() -> Result<&'static AppConfig> {
-    let config = AppConfig {
-        args: CliArgs::parse(),
-        persistent: PersistentConfig::load()?,
+/// Bot tokens and stored webhook urls.
+#[allow(clippy::expect_used)]
+pub fn get_secrets() -> &'static PersistentConfig {
+    SECRETS.get().expect("Secrets not initialized")
+}
+
+/// Parses the command line, loads the settings and secrets, and returns the
+/// parsed flags: the subcommand and `--webhook` urls are read from them.
+pub fn init_config() -> Result<CliArgs> {
+    let matches = CliArgs::command().get_matches();
+    let args = CliArgs::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    let settings = match Settings::load(&args, &matches) {
+        Ok((settings, _path)) => settings,
+        // a broken config.toml must not block `update` or `config set`
+        Err(e) if args.command.is_some() => {
+            warn!("{e}; using the defaults");
+            let mut settings = Settings::default();
+            settings.apply_matches(&matches);
+            settings
+        }
+        Err(e) => return Err(e),
     };
-    for warning in config.args.idle_command_flags() {
+    for warning in settings.idle_command_flags() {
         warn!("{warning}");
     }
-    CONFIG
-        .set(config)
-        .map_err(|_| Error::Config("Config already initialized".to_string()))?;
-    Ok(get_config())
+    let already = || Error::Config("Config already initialized".to_string());
+    SETTINGS.set(settings).map_err(|_| already())?;
+    SECRETS
+        .set(PersistentConfig::load()?)
+        .map_err(|_| already())?;
+    Ok(args)
 }
 
 pub async fn handle_command(command: &Command) -> Result<()> {
@@ -53,31 +64,31 @@ pub async fn handle_command(command: &Command) -> Result<()> {
 fn handle_config_action(action: &ConfigAction) -> Result<()> {
     match action {
         ConfigAction::Get { field } => {
-            let config = get_config();
+            let secrets = get_secrets();
             match field {
-                ConfigField::TelegramToken { .. } => match &config.persistent.telegram_token {
+                ConfigField::TelegramToken { .. } => match &secrets.telegram_token {
                     Some(t) => println!("telegram_token = {t}"),
                     None => println!("telegram_token is not set"),
                 },
-                ConfigField::SlackBotToken { .. } => match &config.persistent.slack_bot_token {
+                ConfigField::SlackBotToken { .. } => match &secrets.slack_bot_token {
                     Some(t) => println!("slack_bot_token = {t}"),
                     None => println!("slack_bot_token is not set"),
                 },
-                ConfigField::SlackAppToken { .. } => match &config.persistent.slack_app_token {
+                ConfigField::SlackAppToken { .. } => match &secrets.slack_app_token {
                     Some(t) => println!("slack_app_token = {t}"),
                     None => println!("slack_app_token is not set"),
                 },
                 ConfigField::WebhookUrls { .. } => {
-                    if config.persistent.webhook_urls.is_empty() {
+                    if secrets.webhook_urls.is_empty() {
                         println!("no webhook_urls configured");
                     } else {
-                        for url in &config.persistent.webhook_urls {
+                        for url in &secrets.webhook_urls {
                             println!("webhook_url = {url}");
                         }
                     }
                 }
                 ConfigField::UpdateCheck { .. } => {
-                    println!("update_check = {}", config.persistent.update_check);
+                    println!("update_check = {}", secrets.update_check);
                 }
             }
         }

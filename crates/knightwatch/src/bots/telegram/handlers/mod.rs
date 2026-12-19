@@ -75,7 +75,7 @@ pub async fn handle_stop(
     cancel_token: CancellationToken,
     state: State,
 ) -> Result<()> {
-    if !get_config().args.enable_shutdown {
+    if !get_settings().api.enable_shutdown {
         bot.send_message(msg.chat.id, "🛑 Stopping Knight Watch is disabled.")
             .await?;
         return Ok(());

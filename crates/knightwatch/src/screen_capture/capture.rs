@@ -211,14 +211,14 @@ pub static SCREEN_CAPTURE_COMMAND_SENDER: OnceLock<mpsc::Sender<ScreenCaptureCom
 static SCREEN_CAPTURE: OnceLock<Mutex<Option<ScreenCapture>>> = OnceLock::new();
 
 pub fn init_screen_capture() {
-    let config = get_config();
-    if config.args.blind {
+    let settings = get_settings();
+    if settings.is_blind() {
         return;
     }
     let screen_capture = ScreenCapture::new();
     let _ = SCREEN_CAPTURE_QUERY_SENDER.set(screen_capture.channels.query_tx.clone());
     let _ = SCREEN_CAPTURE_EVENT_SENDER.set(screen_capture.channels.event_tx.clone());
-    if config.args.allow_screen_commands {
+    if settings.screen_commands_active() {
         let _ = SCREEN_CAPTURE_COMMAND_SENDER.set(screen_capture.channels.command_tx.clone());
     }
     let _ = SCREEN_CAPTURE.set(Mutex::new(Some(screen_capture)));

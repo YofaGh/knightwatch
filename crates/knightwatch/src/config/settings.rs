@@ -2,9 +2,14 @@
 // the cfg-gated helpers ignore `self` on some builds
 #![allow(clippy::unused_self)]
 
+use clap::{ArgMatches, parser::ValueSource};
 use serde::Deserialize;
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
+use super::args::CliArgs;
 use crate::prelude::*;
 
 /// Every server setting, as read from `config.toml`. Flags are applied over it.
@@ -162,6 +167,147 @@ impl Default for WsSocket {
 }
 
 impl Settings {
+    /// Reads `--config` or the default `config.toml`, then applies the flags over it.
+    /// Returns the file's path too: the app writes `update_check` back to it.
+    pub fn load(args: &CliArgs, matches: &ArgMatches) -> Result<(Self, PathBuf)> {
+        let path = Self::path(args)?;
+        let mut settings = Self::read(&path, args.config.is_some())?;
+        settings.apply_matches(matches);
+        Ok((settings, path))
+    }
+
+    /// `--config` if given, else `config.toml` in the config directory.
+    pub fn path(args: &CliArgs) -> Result<PathBuf> {
+        args.config.as_ref().map_or_else(
+            || {
+                super::paths::config_file_path("config.toml").ok_or_else(|| {
+                    Error::Config(
+                        "could not determine the config directory; use --config".to_string(),
+                    )
+                })
+            },
+            |path| Ok(path.clone()),
+        )
+    }
+
+    /// A missing file is all defaults, unless it was asked for by name.
+    pub fn read(path: &Path, required: bool) -> Result<Self> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => {
+                let settings = Self::parse(&text, path)?;
+                info!("config: {}", path.display());
+                Ok(settings)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !required => Ok(Self::default()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(Error::Config(format!(
+                "config file not found: {}",
+                path.display()
+            ))),
+            Err(e) => Err(Error::Config(format!("{}: {e}", path.display()))),
+        }
+    }
+
+    /// Defaults with these flags applied, no file read.
+    #[cfg(test)]
+    #[allow(clippy::expect_used)]
+    pub fn from_argv(argv: &[&str]) -> Self {
+        let matches = <CliArgs as clap::CommandFactory>::command()
+            .try_get_matches_from(std::iter::once("knightwatch").chain(argv.iter().copied()))
+            .expect("the test arguments should parse");
+        let mut settings = Self::default();
+        settings.apply_matches(&matches);
+        settings
+    }
+
+    /// Flags typed on the command line win over the file; a flag left out
+    /// (clap filled in its default) leaves the file's value alone. A switch
+    /// sets its key one way only (`--docker` on, `--no-api` off).
+    /// The ids are `CliArgs` field names; a misspelled one is silently never
+    /// "given", so every flag has a test that it beats the file.
+    pub fn apply_matches(&mut self, m: &ArgMatches) {
+        fn given(m: &ArgMatches, id: &str) -> bool {
+            m.value_source(id) == Some(ValueSource::CommandLine)
+        }
+        fn set<T: Clone + Send + Sync + 'static>(key: &mut T, m: &ArgMatches, id: &str) {
+            if given(m, id)
+                && let Some(v) = m.get_one::<T>(id)
+            {
+                key.clone_from(v);
+            }
+        }
+        fn on(key: &mut bool, m: &ArgMatches, id: &str) {
+            if given(m, id) && m.get_flag(id) {
+                *key = true;
+            }
+        }
+        fn off(key: &mut bool, m: &ArgMatches, id: &str) {
+            if given(m, id) && m.get_flag(id) {
+                *key = false;
+            }
+        }
+
+        let api = &mut self.api;
+        set(&mut api.host, m, "host");
+        set(&mut api.port, m, "port");
+        set(
+            &mut api.session_idle_timeout_mins,
+            m,
+            "session_idle_timeout_mins",
+        );
+        set(&mut api.session_ttl_hours, m, "session_ttl_hours");
+        on(&mut api.enable_auth, m, "enable_auth");
+        on(&mut api.enable_shutdown, m, "enable_shutdown");
+        off(&mut api.enabled, m, "no_api");
+        off(&mut api.dashboard, m, "no_dashboard");
+
+        let trackers = &mut self.trackers;
+        if given(m, "pid") {
+            trackers.pids = m
+                .get_many::<u32>("pid")
+                .into_iter()
+                .flatten()
+                .copied()
+                .collect();
+        }
+        set(&mut trackers.limit_processes, m, "limit_processes");
+        on(&mut trackers.system_resources, m, "system_resources");
+        on(&mut trackers.top_processes, m, "top_processes");
+        on(&mut trackers.docker, m, "docker");
+        #[cfg(target_os = "linux")]
+        on(&mut trackers.systemd, m, "systemd");
+        #[cfg(feature = "screenshot")]
+        off(&mut trackers.screen_capture, m, "blind");
+
+        let commands = &mut self.commands;
+        on(&mut commands.process, m, "allow_process_commands");
+        on(
+            &mut commands.system_resources,
+            m,
+            "allow_system_resources_commands",
+        );
+        on(&mut commands.docker, m, "allow_docker_commands");
+        #[cfg(target_os = "linux")]
+        on(&mut commands.systemd, m, "allow_systemd_commands");
+        #[cfg(feature = "screenshot")]
+        on(&mut commands.screen, m, "allow_screen_commands");
+
+        let (tcp, ws) = (&mut self.sockets.tcp, &mut self.sockets.ws);
+        on(&mut tcp.enabled, m, "tcp_socket");
+        set(&mut tcp.host, m, "tcp_host");
+        set(&mut tcp.port, m, "tcp_port");
+        on(&mut ws.enabled, m, "ws_socket");
+        set(&mut ws.host, m, "ws_host");
+        set(&mut ws.port, m, "ws_port");
+
+        on(&mut self.bots.telegram, m, "telegram");
+        on(&mut self.bots.slack, m, "slack");
+        on(&mut self.webhooks.enabled, m, "with_webhook");
+        // passing a webhook url turns webhooks on, as before
+        if given(m, "webhook_urls") {
+            self.webhooks.enabled = true;
+        }
+    }
+
     /// Parses `config.toml` text; errors name the file and carry toml's line and column.
     pub fn parse(text: &str, path: &Path) -> Result<Self> {
         toml::from_str(text).map_err(|e| Error::Config(format!("{}: {e}", path.display())))

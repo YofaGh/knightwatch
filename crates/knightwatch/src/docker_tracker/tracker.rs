@@ -588,8 +588,8 @@ pub static DOCKER_TRACKER_COMMAND_SENDER: OnceLock<mpsc::Sender<DockerTrackerCom
 static DOCKER_TRACKER: OnceLock<Mutex<Option<DockerTracker>>> = OnceLock::new();
 
 pub fn init_docker_tracker() {
-    let config = get_config();
-    if !config.args.docker {
+    let settings = get_settings();
+    if !settings.trackers.docker {
         return;
     }
     let docker = match Docker::connect_with_local_defaults() {
@@ -605,7 +605,7 @@ pub fn init_docker_tracker() {
     let tracker = DockerTracker::new(docker);
     let _ = DOCKER_TRACKER_QUERY_SENDER.set(tracker.channels.query_tx.clone());
     let _ = DOCKER_TRACKER_EVENT_SENDER.set(tracker.channels.event_tx.clone());
-    if config.args.allow_docker_commands {
+    if settings.docker_commands_active() {
         let _ = DOCKER_TRACKER_COMMAND_SENDER.set(tracker.channels.command_tx.clone());
     }
     let _ = DOCKER_TRACKER.set(Mutex::new(Some(tracker)));

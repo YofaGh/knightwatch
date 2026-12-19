@@ -23,31 +23,19 @@ impl std::fmt::Display for ServerProtocol {
 }
 
 pub fn init_tcp_server(cancel_token: CancellationToken) -> Option<JoinHandle<()>> {
-    let args = &get_config().args;
-    if !args.tcp_socket {
+    let tcp = &get_settings().sockets.tcp;
+    if !tcp.enabled {
         return None;
     }
-    spawn_server(
-        &args.tcp_host,
-        args.tcp_port,
-        ServerProtocol::Tcp,
-        cancel_token,
-    )
-    .ok()
+    spawn_server(&tcp.host, tcp.port, ServerProtocol::Tcp, cancel_token).ok()
 }
 
 pub fn init_ws_server(cancel_token: CancellationToken) -> Option<JoinHandle<()>> {
-    let args = &get_config().args;
-    if !args.ws_socket {
+    let ws = &get_settings().sockets.ws;
+    if !ws.enabled {
         return None;
     }
-    spawn_server(
-        &args.ws_host,
-        args.ws_port,
-        ServerProtocol::WebSocket,
-        cancel_token,
-    )
-    .ok()
+    spawn_server(&ws.host, ws.port, ServerProtocol::WebSocket, cancel_token).ok()
 }
 
 /// How long a new client gets for the websocket upgrade and for the handshake,

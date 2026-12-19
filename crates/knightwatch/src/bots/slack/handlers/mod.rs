@@ -155,7 +155,7 @@ fn menu(title: &str, buttons: Vec<SlackBlock>) -> SlackMessageContent {
 }
 
 fn handle_stop(ctx: &Ctx) -> SlackMessageContent {
-    if !get_config().args.enable_shutdown {
+    if !get_settings().api.enable_shutdown {
         return reply("🛑 Stopping Knight Watch is disabled.");
     }
     // stricter than Telegram: stopping the host process always needs a linked user

@@ -1,11 +1,30 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
+use clap::{ArgMatches, CommandFactory, FromArgMatches};
 use std::{path::Path, time::Duration};
 
-use super::settings::{Commands, Settings, Trackers};
+use super::{
+    args::CliArgs,
+    settings::{Commands, Settings, Trackers},
+};
 
 fn parse(text: &str) -> Settings {
     Settings::parse(text, Path::new("c.toml")).unwrap()
+}
+
+fn matches(argv: &[&str]) -> ArgMatches {
+    CliArgs::command()
+        .try_get_matches_from(std::iter::once("knightwatch").chain(argv.iter().copied()))
+        .unwrap()
+}
+
+fn load(argv: &[&str]) -> crate::prelude::Result<(Settings, std::path::PathBuf)> {
+    let m = matches(argv);
+    Settings::load(&CliArgs::from_arg_matches(&m).unwrap(), &m)
+}
+
+fn applied(argv: &[&str]) -> Settings {
+    Settings::from_argv(argv)
 }
 
 fn with_commands(commands: Commands, trackers: Trackers) -> Settings {
@@ -108,7 +127,10 @@ fn inline_socket_tables_parse() {
 fn unknown_key_is_rejected() {
     let err = Settings::parse("[api]\nprot = 9000\n", Path::new("/x/config.toml")).unwrap_err();
     let msg = err.to_string();
-    assert!(msg.contains("/x/config.toml") && msg.contains("prot"), "{msg}");
+    assert!(
+        msg.contains("/x/config.toml") && msg.contains("prot"),
+        "{msg}"
+    );
 }
 
 #[test]
@@ -333,4 +355,174 @@ fn systemd_commands_without_systemd_are_reported() {
         },
     );
     assert_eq!(with.idle_command_flags(), Vec::<&str>::new());
+}
+
+// ---------------------------------------------------------------------------
+// Flags over the file
+// ---------------------------------------------------------------------------
+
+#[test]
+fn settings_from_no_file_and_no_flags_equal_old_defaults() {
+    assert_eq!(applied(&[]), Settings::default());
+}
+
+#[test]
+fn flag_beats_file_beats_default() {
+    let mut s = parse("[api]\nport = 9000\nhost = \"0.0.0.0\"\n");
+    s.apply_matches(&matches(&["--port", "9100"]));
+    assert_eq!(s.server_address(), "0.0.0.0:9100");
+}
+
+#[test]
+fn typed_flag_equal_to_its_default_still_beats_the_file() {
+    let mut s = parse("[api]\nport = 9000\n");
+    s.apply_matches(&matches(&["--port", "8083"]));
+    assert_eq!(s.api.port, 8083);
+}
+
+#[test]
+fn file_value_stays_when_its_flag_is_absent() {
+    let mut s = parse("[trackers]\ndocker = true\nlimit_processes = 9\n");
+    s.apply_matches(&matches(&["--system-resources"]));
+    assert!(s.trackers.docker && s.trackers.system_resources);
+    assert_eq!(s.trackers.limit_processes, 9);
+}
+
+#[test]
+fn every_value_flag_is_applied() {
+    let s = applied(&[
+        "--host",
+        "::1",
+        "-p",
+        "9000",
+        "--session-idle-timeout-mins",
+        "5",
+        "--session-ttl-hours",
+        "2",
+        "--limit-processes",
+        "3",
+        "--tcp-host",
+        "0.0.0.0",
+        "--tcp-port",
+        "7001",
+        "--ws-host",
+        "::1",
+        "--ws-port",
+        "7002",
+    ]);
+    assert_eq!(s.server_address(), "::1:9000");
+    assert_eq!(
+        (s.api.session_idle_timeout_mins, s.api.session_ttl_hours),
+        (5, 2)
+    );
+    assert_eq!(s.trackers.limit_processes, 3);
+    assert_eq!(
+        (s.sockets.tcp.host.as_str(), s.sockets.tcp.port),
+        ("0.0.0.0", 7001)
+    );
+    assert_eq!(
+        (s.sockets.ws.host.as_str(), s.sockets.ws.port),
+        ("::1", 7002)
+    );
+}
+
+#[test]
+fn every_switch_is_applied() {
+    let s = applied(&[
+        "--enable-auth",
+        "--enable-shutdown",
+        "--telegram",
+        "--slack",
+        "--with-webhook",
+        "--top-processes",
+        "--system-resources",
+        "--docker",
+        "--tcp-socket",
+        "--ws-socket",
+        "--allow-process-commands",
+        "--allow-system-resources-commands",
+        "--allow-docker-commands",
+    ]);
+    assert!(s.api.enable_auth && s.api.enable_shutdown);
+    assert!(s.bots.telegram && s.bots.slack && s.webhooks.enabled);
+    assert!(s.trackers.top_processes && s.trackers.system_resources && s.trackers.docker);
+    assert!(s.sockets.tcp.enabled && s.sockets.ws.enabled);
+    assert!(s.commands.process && s.commands.system_resources && s.commands.docker);
+}
+
+#[cfg(feature = "screenshot")]
+#[test]
+fn screenshot_switches_are_applied() {
+    let s = applied(&["--blind", "--allow-screen-commands"]);
+    assert!(!s.trackers.screen_capture && s.commands.screen);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn systemd_switches_are_applied() {
+    let s = applied(&["--systemd", "--allow-systemd-commands"]);
+    assert!(s.trackers.systemd && s.commands.systemd);
+}
+
+#[test]
+fn negative_flags_turn_positive_keys_off() {
+    let s = applied(&["--no-api", "--no-dashboard"]);
+    assert!(!s.api.enabled && !s.api.dashboard);
+}
+
+#[test]
+fn pid_flag_replaces_file_list() {
+    let mut s = parse("[trackers]\npids = [1, 2]\n");
+    s.apply_matches(&matches(&["--pid", "7"]));
+    assert_eq!(s.trackers.pids, vec![7]);
+}
+
+#[test]
+fn no_pid_flag_keeps_file_list() {
+    let mut s = parse("[trackers]\npids = [1, 2]\n");
+    s.apply_matches(&matches(&[]));
+    assert_eq!(s.trackers.pids, vec![1, 2]);
+}
+
+#[test]
+fn webhook_flag_turns_webhooks_on() {
+    assert!(
+        applied(&["--webhook", "https://example.com/h"])
+            .webhooks
+            .enabled
+    );
+}
+
+#[test]
+fn missing_explicit_file_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("nope.toml");
+    let err = load(&["--config", missing.to_str().unwrap()]).unwrap_err();
+    assert!(err.to_string().contains("nope.toml"), "{err}");
+}
+
+#[test]
+fn load_reads_explicit_file_and_applies_flags() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("k.toml");
+    std::fs::write(&path, "[api]\nport = 9001\nenable_auth = true\n").unwrap();
+    let (s, used) = load(&["--config", path.to_str().unwrap(), "--docker"]).unwrap();
+    assert_eq!((s.api.port, used), (9001, path));
+    assert!(s.api.enable_auth && s.trackers.docker);
+}
+
+#[test]
+fn load_reports_a_broken_explicit_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("k.toml");
+    std::fs::write(&path, "[api\n").unwrap();
+    let err = load(&["--config", path.to_str().unwrap()]).unwrap_err();
+    assert!(err.to_string().contains("k.toml"), "{err}");
+}
+
+#[test]
+fn missing_default_file_is_all_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Settings::read(&dir.path().join("config.toml"), false).unwrap();
+    assert_eq!(s, Settings::default());
 }

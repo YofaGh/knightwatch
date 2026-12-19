@@ -454,15 +454,8 @@ async fn recv_or_pending_does_not_consume_the_receiver_option() {
 // ───────────────────────── info ─────────────────────────
 
 fn info_with(flags: &[&str]) -> kw_types::Info {
-    use clap::Parser;
-    let mut argv = vec!["knightwatch"];
-    argv.extend_from_slice(flags);
-    let config = crate::config::AppConfig {
-        args: crate::config::CliArgs::try_parse_from(argv)
-            .expect("the test arguments should parse"),
-        persistent: crate::config::PersistentConfig::default(),
-    };
-    super::info_from(&config, Vec::new())
+    let settings = crate::config::Settings::from_argv(flags);
+    super::info_from(&settings, Vec::new())
 }
 
 // drift D2: clients offered Sign in for a flag whose routes were never mounted
