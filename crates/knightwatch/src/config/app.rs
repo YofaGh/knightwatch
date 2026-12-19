@@ -42,17 +42,16 @@ pub fn config_path() -> Result<&'static Path> {
 pub fn init_config() -> Result<CliArgs> {
     let matches = CliArgs::command().get_matches();
     let args = CliArgs::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    if let Ok(path) = Settings::path(&args) {
+        // before the settings are read, so a migrated `update_check` counts now
+        migrate_config_json(&path);
+        let _ = CONFIG_PATH.set(path);
+    }
     let settings = match Settings::load(&args, &matches) {
-        Ok((settings, path)) => {
-            let _ = CONFIG_PATH.set(path);
-            settings
-        }
+        Ok((settings, _path)) => settings,
         // a broken config.toml must not block `update` or `config set`
         Err(e) if args.command.is_some() => {
             warn!("{e}; using the defaults");
-            if let Ok(path) = Settings::path(&args) {
-                let _ = CONFIG_PATH.set(path);
-            }
             let mut settings = Settings::default();
             settings.apply_matches(&matches);
             settings
@@ -66,6 +65,22 @@ pub fn init_config() -> Result<CliArgs> {
     SETTINGS.set(settings).map_err(|_| already())?;
     SECRETS.set(Secrets::load()?).map_err(|_| already())?;
     Ok(args)
+}
+
+/// Moves an old `config.json` over; a failure is logged and retried next start.
+fn migrate_config_json(config_toml: &Path) {
+    let (Some(legacy), Some(secrets)) = (
+        super::paths::config_file_path("config.json"),
+        Secrets::path(),
+    ) else {
+        return;
+    };
+    if let Err(e) = super::migrate::migrate_legacy(&legacy, &secrets, config_toml) {
+        warn!(
+            "could not move config.json to secrets.json and config.toml: {e}; \
+             bot tokens and webhook urls in it are not used this run"
+        );
+    }
 }
 
 pub async fn handle_command(command: &Command) -> Result<()> {

@@ -1,6 +1,7 @@
 mod app;
 mod args;
 mod login;
+mod migrate;
 mod paths;
 mod secrets;
 mod settings;
@@ -12,6 +13,8 @@ mod users;
 mod config_tests;
 #[cfg(test)]
 mod login_tests;
+#[cfg(test)]
+mod migrate_tests;
 #[cfg(test)]
 mod settings_tests;
 #[cfg(test)]
