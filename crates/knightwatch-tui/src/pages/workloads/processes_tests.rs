@@ -639,3 +639,39 @@ fn untrack_is_offered_only_on_tracked_roots() {
     assert!(!child.is_empty());
     assert!(!labels(&child).contains(&"Untrack"));
 }
+
+#[test]
+fn w_in_tracked_list_tracks_a_typed_pid() {
+    let s = store(vec![tree(10, Some(ProcessState::Running))], vec![]);
+    let mut p = page();
+    press(&mut p, &s, KeyCode::Char('w'));
+    assert!(p.typing());
+    for c in "12x3".chars() {
+        press(&mut p, &s, KeyCode::Char(c));
+    }
+    assert!(screen(&mut p, &s, 120, 20).contains("Track PID: 123_"));
+    let out = press(&mut p, &s, KeyCode::Enter);
+    assert!(matches!(out, Outcome::Run(Action::Track { pid: 123 })));
+    assert!(!p.typing(), "prompt closes after tracking");
+
+    // An empty PID keeps the prompt open; Esc cancels it.
+    press(&mut p, &s, KeyCode::Char('w'));
+    assert!(matches!(
+        press(&mut p, &s, KeyCode::Enter),
+        Outcome::Handled
+    ));
+    press(&mut p, &s, KeyCode::Esc);
+    assert!(!p.typing());
+}
+
+#[test]
+fn w_does_nothing_when_signed_out() {
+    let s = store(vec![tree(10, Some(ProcessState::Running))], vec![]);
+    let mut p = page();
+    let cx = Ctx {
+        store: &s,
+        can_act: false,
+    };
+    p.key(key(KeyCode::Char('w')), &cx);
+    assert!(!p.typing());
+}

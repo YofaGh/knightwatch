@@ -7,7 +7,8 @@
   import ProcessDetail from "./ProcessDetail.svelte";
   import TopProcesses from "./TopProcesses.svelte";
   import { processColumns, SIGNALS } from "./processColumns.js";
-  import { getJson, store } from "../data/store.svelte.js";
+  import { canCommand, getJson, store } from "../data/store.svelte.js";
+  import { trackProcess } from "../data/commands.js";
   import { filterByQuery, findItem, limitRows, processStateLabel, treeRows } from "../data/workloads.js";
 
   let { query, item, onselect, onclose } = $props();
@@ -37,6 +38,27 @@
     checkedLink = true;
     if (!selected && hasTop) view = "top";
   });
+
+  // Top only lists the busiest processes, so any other PID is tracked by number.
+  let canTrack = $derived(canCommand("allow_process_commands"));
+  let trackPid = $state(null);
+  let tracking = $state(false);
+  let trackError = $state(null);
+
+  async function trackByPid(e) {
+    e.preventDefault();
+    tracking = true;
+    trackError = null;
+    try {
+      await trackProcess(trackPid);
+      trackPid = null;
+      await source.refresh();
+    } catch (err) {
+      trackError = err.message;
+    } finally {
+      tracking = false;
+    }
+  }
 
   function setView(next) {
     if (item !== null) onclose();
@@ -104,7 +126,15 @@
     <button class="btn" type="button" onclick={() => source.refresh()}>
       <Icon name="refresh" size={14} /> Refresh
     </button>
+    {#if canTrack}
+      <form class="track" onsubmit={trackByPid}>
+        <label class="dim" for="track-pid">PID</label>
+        <input id="track-pid" class="input pid" type="number" min="1" step="1" required bind:value={trackPid} />
+        <button class="btn" type="submit" disabled={tracking}>Track</button>
+      </form>
+    {/if}
   </div>
+  {#if trackError}<p class="bad" role="alert">{trackError}</p>{/if}
 
   {#if source.paused}
     <p class="notice">Process monitoring is paused, so this list may be out of date. <a href="#settings">Open settings</a></p>
@@ -149,7 +179,21 @@
   }
 
   .tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
     margin-bottom: 10px;
+  }
+
+  .track {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .pid {
+    width: 96px;
   }
 
   .name {
