@@ -50,9 +50,11 @@ COPY --from=build /knightwatch /usr/local/bin/knightwatch
 COPY crates/knightwatch/config.example.toml /usr/share/knightwatch/config.example.toml
 
 # config.toml and secrets.json in /etc/knightwatch; users.json and logs in /var/lib/knightwatch
+# zbus defaults to /var/run/dbus/…, but distroless has no /var/run -> /run link
 ENV XDG_CONFIG_HOME=/etc \
     XDG_DATA_HOME=/var/lib \
-    LD_LIBRARY_PATH=/usr/local/lib/knightwatch
+    LD_LIBRARY_PATH=/usr/local/lib/knightwatch \
+    DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 VOLUME ["/etc/knightwatch", "/var/lib/knightwatch"]
 
 # The server shuts down cleanly on Ctrl+C only; docker stop sends SIGTERM by default.
