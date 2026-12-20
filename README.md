@@ -128,8 +128,8 @@ The server is also published as a Docker image, [`yofagh/knightwatch`](https://h
 ```bash
 curl -LO https://raw.githubusercontent.com/YofaGh/knightwatch/master/docker-compose.yml
 mkdir -p config data
-docker run --rm --entrypoint cat yofagh/knightwatch \
-  /usr/share/knightwatch/config.example.toml > config/config.toml
+curl -L https://raw.githubusercontent.com/YofaGh/knightwatch/master/crates/knightwatch/config.example.toml \
+  -o config/config.toml
 # edit config/config.toml: turn on what to watch under [trackers]
 docker compose up -d
 ```
