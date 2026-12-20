@@ -48,5 +48,8 @@ ENV XDG_CONFIG_HOME=/etc \
     XDG_DATA_HOME=/var/lib
 VOLUME ["/etc/knightwatch", "/var/lib/knightwatch"]
 
+# The server shuts down cleanly on Ctrl+C only; docker stop sends SIGTERM by default.
+STOPSIGNAL SIGINT
+
 # No default flags: settings come from config.toml, and a flag would override it.
 ENTRYPOINT ["knightwatch"]

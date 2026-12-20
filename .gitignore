@@ -1,3 +1,7 @@
 /target
 /dashboard/node_modules
 /dashboard/dist
+
+# docker compose bind mounts (hold secrets.json and users.json)
+/config
+/data
