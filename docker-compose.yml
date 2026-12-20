@@ -1,0 +1,46 @@
+# knightwatch watching the Linux host it runs on. Linux hosts only: Docker
+# Desktop on Windows and macOS runs containers in a VM, so it would watch that
+# VM; install the native knightwatch there instead.
+#
+# Settings live in ./config/config.toml. Start from the example:
+#   mkdir -p config data
+#   docker run --rm --entrypoint cat yofagh/knightwatch \
+#     /usr/share/knightwatch/config.example.toml > config/config.toml
+# then turn on what to watch under [trackers] (system_resources, top_processes,
+# docker, systemd). With no config.toml the server runs on the defaults.
+#
+# The API and dashboard listen on 127.0.0.1:8083 of this host by default. To
+# reach them from other machines set host = "0.0.0.0" under [api], turn on
+# enable_auth, and put a TLS proxy in front on untrusted networks.
+#
+# Users, tokens and webhooks are set inside the container:
+#   docker compose exec knightwatch knightwatch users add <name>
+#   docker compose exec knightwatch knightwatch config set telegram-token <token>
+#
+# WARNING: the [commands] section lets logged-in users kill host processes,
+# start and stop systemd units and control Docker containers: it gives the
+# container control over this host. Turn on only what you need.
+#
+# Update by pulling a new image (docker compose pull && docker compose up -d);
+# the server's own updater is off in the container.
+
+services:
+  knightwatch:
+    image: yofagh/knightwatch:latest
+    build: .
+    restart: unless-stopped
+    # see the host's processes and network interfaces, not the container's
+    pid: host
+    network_mode: host
+    # read host processes' working directory, open files and I/O (without it
+    # those stay empty); it also lets the container inspect any host process
+    cap_add: [SYS_PTRACE]
+    volumes:
+      # config.toml and secrets.json (a folder, so settings changes can replace the files)
+      - ./config:/etc/knightwatch
+      # users.json and logs
+      - ./data:/var/lib/knightwatch
+      # Docker containers on this host ([trackers] docker)
+      - /var/run/docker.sock:/var/run/docker.sock
+      # systemd units on this host ([trackers] systemd)
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
