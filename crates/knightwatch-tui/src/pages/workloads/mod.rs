@@ -98,6 +98,9 @@ pub struct WorkloadsPage {
     type_filter: services::TypeFilter,
     search: String,
     searching: bool,
+    /// The PID typed after `w` in the Tracked list, while that prompt is open. Top only
+    /// lists the busiest processes, so any other process is tracked by number.
+    track_pid: Option<String>,
     /// Key of the item the user moved into. Drawing decides whether that is the
     /// side panel or the whole page, so a resize keeps it open.
     open: Option<String>,
@@ -221,6 +224,7 @@ impl WorkloadsPage {
         self.type_filter = services::TypeFilter::All;
         self.search.clear();
         self.searching = false;
+        self.track_pid = None;
         self.close();
         self.open = Some(opened);
     }
@@ -296,6 +300,7 @@ impl WorkloadsPage {
         self.kind = kind;
         self.search.clear();
         self.searching = false;
+        self.track_pid = None;
         self.close();
     }
 
@@ -303,6 +308,7 @@ impl WorkloadsPage {
         self.view = view;
         self.search.clear();
         self.searching = false;
+        self.track_pid = None;
         self.close();
     }
 
@@ -474,6 +480,38 @@ impl WorkloadsPage {
         Outcome::Handled
     }
 
+    /// Tracking by PID needs the Tracked list, a sign-in and process commands allowed.
+    fn can_track(&self, ctx: &Ctx) -> bool {
+        self.kind == Kind::Processes
+            && self.view_for(&ctx.store.info) == ProcessView::Tracked
+            && ctx.can_act
+            && Kind::Processes.commands_allowed(&ctx.store.info)
+    }
+
+    fn track_key(&mut self, key: KeyEvent) -> Outcome {
+        let Some(buf) = &mut self.track_pid else {
+            return Outcome::Ignored;
+        };
+        match key.code {
+            KeyCode::Esc => self.track_pid = None,
+            KeyCode::Backspace => {
+                buf.pop();
+            }
+            // Ten digits hold every u32.
+            KeyCode::Char(c) if plain(key) && c.is_ascii_digit() && buf.len() < 10 => buf.push(c),
+            KeyCode::Enter => {
+                // An empty or out-of-range PID keeps the prompt open to fix.
+                if let Ok(pid) = buf.parse::<u32>() {
+                    self.track_pid = None;
+                    return Outcome::Run(Action::Track { pid });
+                }
+            }
+            KeyCode::Char(_) => {}
+            _ => return Outcome::Ignored,
+        }
+        Outcome::Handled
+    }
+
     fn list_key(&mut self, key: KeyEvent, ctx: &Ctx) -> Outcome {
         let rows = self.rows(ctx, false);
         match key.code {
@@ -490,6 +528,7 @@ impl WorkloadsPage {
                 self.open = Some(row.key.clone());
             }
             KeyCode::Char('/') => self.searching = true,
+            KeyCode::Char('w') if self.can_track(ctx) => self.track_pid = Some(String::new()),
             KeyCode::Char('f') if self.kind == Kind::Services => {
                 self.state_filter = self.state_filter.next();
             }
@@ -783,6 +822,9 @@ impl Page for WorkloadsPage {
     fn key(&mut self, key: KeyEvent, ctx: &Ctx) -> Outcome {
         self.fix_kind(&ctx.store.info);
         self.settle(ctx);
+        if self.track_pid.is_some() {
+            return self.track_key(key);
+        }
         if self.searching {
             return self.search_key(key, ctx);
         }
@@ -910,7 +952,7 @@ impl Page for WorkloadsPage {
             )),
             _ => None,
         };
-        let show_search = self.searching || !self.search.is_empty();
+        let show_search = self.searching || !self.search.is_empty() || self.track_pid.is_some();
         let show_views = self.kind == Kind::Processes && Self::views(&store.info) == (true, true);
         let [
             tabs,
@@ -943,7 +985,9 @@ impl Page for WorkloadsPage {
         if let Some(f) = filters {
             frame.render_widget(Paragraph::new(f), filter_area);
         }
-        if show_search {
+        if let Some(pid) = &self.track_pid {
+            frame.render_widget(Paragraph::new(format!("Track PID: {pid}_")), search_area);
+        } else if show_search {
             let cursor = if self.searching { "_" } else { "" };
             let text = format!("/ {}{cursor}", one_line(&self.search, SEARCH_CHARS));
             frame.render_widget(Paragraph::new(text), search_area);
@@ -964,6 +1008,9 @@ impl Page for WorkloadsPage {
     }
 
     fn hints(&self, ctx: &Ctx) -> Vec<Hint> {
+        if self.track_pid.is_some() {
+            return vec![Hint("Enter", "track"), Hint("Esc", "cancel")];
+        }
         if self.searching {
             return vec![Hint("Enter", "keep"), Hint("Esc", "clear")];
         }
@@ -1007,6 +1054,9 @@ impl Page for WorkloadsPage {
                     Hint("0", "all"),
                 ]);
             }
+            if self.can_track(ctx) {
+                hints.push(Hint("w", "track PID"));
+            }
         }
         if !self.search.is_empty() {
             hints.push(Hint("Esc", "clear"));
@@ -1022,6 +1072,7 @@ impl Page for WorkloadsPage {
             Hint("f u", "Services: filter by state, or by type"),
             Hint("t", "Processes: switch between Tracked and Top"),
             Hint("c m d [ ] 0", "Top: sort, raise or lower the limit, or all"),
+            Hint("w", "Tracked: track a process by its PID"),
             Hint("Enter", "Open the item"),
             Hint("↑↓ in an item", "Pick an action, then Enter runs it"),
             Hint("Action letter", "Run it in an open item (k may be Kill)"),
@@ -1031,7 +1082,7 @@ impl Page for WorkloadsPage {
     }
 
     fn typing(&self) -> bool {
-        self.searching
+        self.searching || self.track_pid.is_some()
     }
 }
 
