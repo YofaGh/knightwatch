@@ -43,7 +43,7 @@ It ships with two terminal clients that talk to any Knightwatch server over its 
 
 **Commands** — opt-in and always behind a login
 
-- Kill, signal, track and untrack processes
+- Kill and signal processes; track any process by PID, and untrack it
 - Start, stop, restart and reload systemd units
 - Stop, kill, start, restart, pause and unpause containers
 - Change alarm thresholds and which resources are collected
