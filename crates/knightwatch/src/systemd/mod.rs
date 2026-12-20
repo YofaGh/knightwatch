@@ -2,7 +2,8 @@ mod client;
 mod commands;
 mod event;
 
-#[cfg(target_os = "linux")]
+// the container build controls units itself (see `UnitController`)
+#[cfg(all(target_os = "linux", not(feature = "container")))]
 mod helper_client;
 #[cfg(target_os = "linux")]
 mod monitor;

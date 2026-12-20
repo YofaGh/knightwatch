@@ -25,4 +25,5 @@ jobs:
       homebrew_class: Knightwatch
       homebrew_desc: "System Monitoring tool"
       latest: true
+      docker_image: yofagh/knightwatch
     secrets: inherit

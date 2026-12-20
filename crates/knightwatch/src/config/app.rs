@@ -132,6 +132,9 @@ fn handle_config_action(action: &ConfigAction) -> Result<()> {
         ConfigAction::Set { field } => {
             let mut secrets = Secrets::load()?;
             match field {
+                ConfigField::UpdateCheck { value: Some(_) } if cfg!(feature = "container") => {
+                    return Err(Error::Other(crate::update::IN_CONTAINER.to_string()));
+                }
                 ConfigField::UpdateCheck { value: Some(on) } => {
                     let path = config_path()?;
                     super::toml_file::set_update_check(path, *on)?;
@@ -304,6 +307,9 @@ fn handle_users_action(action: &UsersAction) -> Result<()> {
 /// `knightwatch update`: replaces this binary with the newest release.
 #[allow(clippy::print_stdout)]
 async fn update() -> Result<()> {
+    if cfg!(feature = "container") {
+        return Err(Error::Other(crate::update::IN_CONTAINER.to_string()));
+    }
     let package = crate::update::PACKAGE;
     let outcome = kw_update::update(&package)
         .await

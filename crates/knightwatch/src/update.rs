@@ -24,6 +24,9 @@ pub const PACKAGE: kw_update::Package = kw_update::Package {
     with_helper: cfg!(target_os = "linux"),
 };
 
+/// Why the container build refuses to check, toggle or install updates.
+pub const IN_CONTAINER: &str = "running in a container: pull a new image instead";
+
 const CHECK_EVERY: Duration = Duration::from_hours(24);
 
 static ENABLED: AtomicBool = AtomicBool::new(true);
@@ -50,7 +53,7 @@ fn state() -> std::sync::MutexGuard<'static, State> {
 
 /// Sets the automatic check from the config file, before the loop starts.
 pub fn init(enabled: bool) {
-    ENABLED.store(enabled, Ordering::Relaxed);
+    ENABLED.store(enabled && !cfg!(feature = "container"), Ordering::Relaxed);
 }
 
 pub fn status() -> UpdateStatus {
@@ -65,6 +68,9 @@ pub fn status() -> UpdateStatus {
 
 /// Turns the automatic check on or off and saves it to `config.toml`.
 pub fn set_enabled(enabled: bool) -> Result<()> {
+    if cfg!(feature = "container") {
+        return Err(Error::Other(IN_CONTAINER.to_string()));
+    }
     crate::config::set_update_check(crate::config::config_path()?, enabled)?;
     ENABLED.store(enabled, Ordering::Relaxed);
     if enabled {
@@ -133,6 +139,9 @@ fn install_error_text(e: &kw_update::UpdateError) -> String {
 /// Installs the newest release. Runs in its own task, so it finishes even if
 /// the request that started it times out.
 pub async fn install() -> std::result::Result<String, InstallError> {
+    if cfg!(feature = "container") {
+        return Err(InstallError::Failed(IN_CONTAINER.to_string()));
+    }
     if INSTALLING.swap(true, Ordering::AcqRel) {
         return Err(InstallError::Busy);
     }

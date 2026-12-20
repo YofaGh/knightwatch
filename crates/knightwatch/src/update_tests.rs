@@ -42,6 +42,8 @@ fn a_permission_error_says_to_update_on_the_machine() {
     );
 }
 
+// the container build keeps the check off whatever init is given
+#[cfg(not(feature = "container"))]
 #[test]
 fn status_reports_the_running_version_and_the_flag() {
     init(false);
@@ -50,4 +52,28 @@ fn status_reports_the_running_version_and_the_flag() {
     assert!(!s.check_enabled);
     init(true);
     assert!(status().check_enabled);
+}
+
+#[cfg(feature = "container")]
+#[test]
+fn the_check_stays_off_in_a_container() {
+    init(true);
+    assert!(!status().check_enabled);
+}
+
+#[cfg(feature = "container")]
+#[test]
+fn the_toggle_refuses_in_a_container() {
+    let e = set_enabled(true).unwrap_err();
+    assert!(e.to_string().contains(IN_CONTAINER), "{e}");
+    assert!(!status().check_enabled);
+}
+
+#[cfg(feature = "container")]
+#[tokio::test]
+async fn install_refuses_in_a_container() {
+    match install().await {
+        Err(InstallError::Failed(text)) => assert_eq!(text, IN_CONTAINER),
+        _ => panic!("install should refuse in a container"),
+    }
 }

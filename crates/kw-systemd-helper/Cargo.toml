@@ -7,6 +7,10 @@ authors.workspace = true
 repository.workspace = true
 license.workspace = true
 
+[lib]
+name = "kw_systemd_helper"
+path = "src/lib.rs"
+
 [[bin]]
 name = "kw-systemd-helper"
 path = "src/main.rs"

@@ -7,18 +7,22 @@ use zbus::Connection;
 
 use kw_types::{
     polling::Poll,
-    systemd::{SystemdSnapshot, UnitActiveState, UnitLoadState, UnitSnapshot, UnitType},
+    systemd::{
+        ServiceAction, SystemdSnapshot, UnitActiveState, UnitLoadState, UnitSnapshot, UnitType,
+    },
 };
 use kw_utils::conv::usize_to_u32_saturating;
 
 use super::{
     commands::{SystemdCommand, SystemdCommandAction, SystemdMonitorChannels, SystemdQuery},
     event::SystemdEvent,
-    helper_client::SystemdHelperClient,
     source::{DbusSource, UnitSource},
     systemd_snap::UnitFilter,
 };
 use crate::prelude::*;
+
+#[cfg(not(feature = "container"))]
+use super::helper_client::SystemdHelperClient;
 
 struct SystemdMonitorState {
     snapshot: Option<SystemdSnapshot>,
@@ -36,6 +40,28 @@ impl SystemdMonitorState {
     }
 }
 
+/// What carries out unit control: the privileged helper on bare metal, or the
+/// server's own system-bus connection in the container build (already root).
+pub enum UnitController {
+    #[cfg(not(feature = "container"))]
+    Helper(SystemdHelperClient),
+    #[cfg(feature = "container")]
+    Direct(Connection),
+}
+
+impl UnitController {
+    pub async fn control(&self, unit_name: &str, action: ServiceAction) -> Result<()> {
+        match self {
+            #[cfg(not(feature = "container"))]
+            Self::Helper(helper) => helper.control(unit_name, action).await,
+            #[cfg(feature = "container")]
+            Self::Direct(conn) => kw_systemd_helper::control::control_unit(conn, unit_name, action)
+                .await
+                .map_err(|e| Error::Systemd(e.to_string())),
+        }
+    }
+}
+
 pub struct SystemdMonitor<S = DbusSource> {
     state: SystemdMonitorState,
     pub channels: SystemdMonitorChannels,
@@ -43,7 +69,7 @@ pub struct SystemdMonitor<S = DbusSource> {
     poll: Poll,
     filter: UnitFilter,
     first_tick: bool,
-    helper: Arc<OnceCell<SystemdHelperClient>>,
+    helper: Arc<OnceCell<UnitController>>,
 }
 
 impl SystemdMonitor {
@@ -395,7 +421,7 @@ impl<S: UnitSource> SystemdMonitor<S> {
 
     /// Handle used by `init_systemd_monitor` to inject the helper once
     /// `pkexec` resolves, without blocking the monitor loop while waiting.
-    pub fn helper_handle(&self) -> Arc<OnceCell<SystemdHelperClient>> {
+    pub fn helper_handle(&self) -> Arc<OnceCell<UnitController>> {
         self.helper.clone()
     }
 
@@ -478,7 +504,16 @@ pub fn start_systemd_monitor() {
         return;
     };
     if get_settings().systemd_commands_active() {
-        enable_commands(&monitor, SystemdHelperClient::spawn());
+        #[cfg(feature = "container")]
+        let controller =
+            std::future::ready(Ok(Some(UnitController::Direct(monitor.source.0.clone()))));
+        #[cfg(not(feature = "container"))]
+        let controller = async {
+            Ok(SystemdHelperClient::spawn()
+                .await?
+                .map(UnitController::Helper))
+        };
+        enable_commands(&monitor, controller);
     }
     tokio::spawn(async move {
         info!("Systemd Monitor started");
@@ -492,15 +527,20 @@ pub fn start_systemd_monitor() {
 /// helper is refused; unit control answers "helper is not ready" until it is up.
 fn enable_commands<S: UnitSource>(
     monitor: &SystemdMonitor<S>,
-    helper: impl Future<Output = Result<Option<SystemdHelperClient>>> + Send + 'static,
+    helper: impl Future<Output = Result<Option<UnitController>>> + Send + 'static,
 ) {
     let _ = SYSTEMD_COMMAND_SENDER.set(monitor.channels.command_tx.clone());
     let helper_slot = monitor.helper_handle();
     tokio::spawn(async move {
         match helper.await {
-            Ok(Some(helper)) => {
-                if helper_slot.set(helper).is_ok() {
-                    info!("Systemd command helper ready");
+            Ok(Some(controller)) => {
+                let how = if cfg!(feature = "container") {
+                    "directly over D-Bus"
+                } else {
+                    "through kw-systemd-helper"
+                };
+                if helper_slot.set(controller).is_ok() {
+                    info!("Systemd unit control ready ({how})");
                 }
             }
             Ok(None) => {
