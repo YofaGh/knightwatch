@@ -121,6 +121,21 @@ chmod +x knightwatch-headless
 
 The archive also has `config.example.toml`, a commented list of every setting (see [Config file](#config-file)).
 
+### Docker (Linux)
+
+The server is also published as a Docker image, [`yofagh/knightwatch`](https://hub.docker.com/r/yofagh/knightwatch) (amd64 and arm64). It watches the Linux host it runs on: its processes, network, systemd units and Docker containers. Linux hosts only — Docker Desktop on Windows and macOS runs containers in a VM, so install natively there.
+
+```bash
+curl -LO https://raw.githubusercontent.com/YofaGh/knightwatch/master/docker-compose.yml
+mkdir -p config data
+docker run --rm --entrypoint cat yofagh/knightwatch \
+  /usr/share/knightwatch/config.example.toml > config/config.toml
+# edit config/config.toml: turn on what to watch under [trackers]
+docker compose up -d
+```
+
+The dashboard is then at `http://localhost:8083`. Users and tokens are added inside the container, for example `docker compose exec knightwatch knightwatch users add <name>`. See [Docker Image](https://github.com/YofaGh/knightwatch/wiki/Docker-Image) for what the compose file mounts and why.
+
 ### Pre-built Binaries
 
 Standalone binaries for all supported platforms are on the [Releases page](https://github.com/YofaGh/knightwatch/releases/latest).
@@ -135,7 +150,7 @@ kwctl update         # also works inside `kwctl interactive`
 kwtui update         # or "Update kwtui" on the Settings page
 ```
 
-Downloads are checked against the release's `.sha256` before anything is replaced. On Linux, `kw-systemd-helper` is updated too when it sits next to `knightwatch`. Homebrew installs are updated with `brew upgrade YofaGh/tap/<name>` instead.
+Downloads are checked against the release's `.sha256` before anything is replaced. On Linux, `kw-systemd-helper` is updated too when it sits next to `knightwatch`. Homebrew installs are updated with `brew upgrade YofaGh/tap/<name>` instead. The Docker image doesn't update itself: run `docker compose pull && docker compose up -d`.
 
 The dashboard's Settings page can also update the server once you're signed in, which needs the server started with `--enable-auth` (or a command flag).
 
@@ -228,7 +243,7 @@ Everything else lives in the [Wiki](https://github.com/YofaGh/knightwatch/wiki):
 | --- | --- | --- | --- |
 | [Configuration](https://github.com/YofaGh/knightwatch/wiki/Configuration) | [Screen Capture](https://github.com/YofaGh/knightwatch/wiki/Screen-Capture) | [API Reference](https://github.com/YofaGh/knightwatch/wiki/API-Reference) | [Dashboard](https://github.com/YofaGh/knightwatch/wiki/Dashboard) |
 | [Authentication](https://github.com/YofaGh/knightwatch/wiki/Authentication) | [Process Tracker](https://github.com/YofaGh/knightwatch/wiki/Process-Tracker) | [Events](https://github.com/YofaGh/knightwatch/wiki/Events) | [TUI (`kwtui`)](https://github.com/YofaGh/knightwatch/wiki/Knightwatch-tui) |
-| | [System Resources](https://github.com/YofaGh/knightwatch/wiki/System-Resources-Monitor) | [Socket](https://github.com/YofaGh/knightwatch/wiki/Socket) | [CLI (`kwctl`)](https://github.com/YofaGh/knightwatch/wiki/Knightwatch-cli) |
+| [Docker Image](https://github.com/YofaGh/knightwatch/wiki/Docker-Image) | [System Resources](https://github.com/YofaGh/knightwatch/wiki/System-Resources-Monitor) | [Socket](https://github.com/YofaGh/knightwatch/wiki/Socket) | [CLI (`kwctl`)](https://github.com/YofaGh/knightwatch/wiki/Knightwatch-cli) |
 | | [Systemd](https://github.com/YofaGh/knightwatch/wiki/Systemd-Monitor) | [Event History](https://github.com/YofaGh/knightwatch/wiki/Event-History) | [Telegram Bot](https://github.com/YofaGh/knightwatch/wiki/Telegram-Bot) |
 | | [Docker](https://github.com/YofaGh/knightwatch/wiki/Docker-Tracker) | [Webhooks](https://github.com/YofaGh/knightwatch/wiki/Webhooks) | [Slack Bot](https://github.com/YofaGh/knightwatch/wiki/Slack-Bot) |
 
