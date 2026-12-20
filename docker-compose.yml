@@ -4,8 +4,8 @@
 #
 # Settings live in ./config/config.toml. Start from the example:
 #   mkdir -p config data
-#   docker run --rm --entrypoint cat yofagh/knightwatch \
-#     /usr/share/knightwatch/config.example.toml > config/config.toml
+#   curl -L https://raw.githubusercontent.com/YofaGh/knightwatch/master/crates/knightwatch/config.example.toml \
+#     -o config/config.toml
 # then turn on what to watch under [trackers] (system_resources, top_processes,
 # docker, systemd). With no config.toml the server runs on the defaults.
 #

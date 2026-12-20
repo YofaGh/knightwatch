@@ -30,22 +30,29 @@ ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
 
 WORKDIR /src
 COPY . .
+# dashboard/dist is never in the context, but a warm target cache would skip the
+# build script that makes it; touching package.json makes the script run again.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target,id=knightwatch-target-$TARGETARCH \
-    cargo build --release --locked -p knightwatch \
+    touch dashboard/package.json \
+    && cargo build --release --locked -p knightwatch \
         --no-default-features --features container --target "$(cat /target)" \
     && cp "target/$(cat /target)/release/knightwatch" /knightwatch
 
-FROM debian:bookworm-slim
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+FROM gcr.io/distroless/cc-debian12 AS cc
+
+# glibc and CA certificates only: no shell, package manager, perl or OpenSSL (the
+# binary carries its own). Same Debian release as the build stage, so glibc matches.
+FROM gcr.io/distroless/base-nossl-debian12
+# the only other library the binary links (readelf: libgcc_s, libm, libc)
+COPY --from=cc /lib/*-linux-gnu/libgcc_s.so.1 /usr/local/lib/knightwatch/
 COPY --from=build /knightwatch /usr/local/bin/knightwatch
 COPY crates/knightwatch/config.example.toml /usr/share/knightwatch/config.example.toml
 
 # config.toml and secrets.json in /etc/knightwatch; users.json and logs in /var/lib/knightwatch
 ENV XDG_CONFIG_HOME=/etc \
-    XDG_DATA_HOME=/var/lib
+    XDG_DATA_HOME=/var/lib \
+    LD_LIBRARY_PATH=/usr/local/lib/knightwatch
 VOLUME ["/etc/knightwatch", "/var/lib/knightwatch"]
 
 # The server shuts down cleanly on Ctrl+C only; docker stop sends SIGTERM by default.
