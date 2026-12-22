@@ -585,6 +585,7 @@ fn example_file_lists_every_key() {
         "host",
         "port",
         "enable_auth",
+        "trusted_proxies",
         "enable_shutdown",
         "dashboard",
         "session_idle_timeout_mins",

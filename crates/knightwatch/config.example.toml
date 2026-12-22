@@ -52,6 +52,15 @@
 # Flag: --enable-auth. Default: false
 # enable_auth = false
 
+# Reverse proxies (nginx, Caddy) in front of knightwatch, by IP address. Logins
+# coming through them count failed attempts per visitor, using the
+# X-Forwarded-For header; otherwise 5 wrong passwords lock out everyone.
+# Only list a proxy that sets that header itself, or visitors can fake their
+# address. Example proxy configs:
+# https://github.com/YofaGh/knightwatch/tree/master/deploy
+# No flag. Default: []
+# trusted_proxies = []
+
 # Allow a logged-in user to shut the server down.
 # Flag: --enable-shutdown. Default: false
 # enable_shutdown = false
