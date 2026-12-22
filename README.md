@@ -189,6 +189,8 @@ knightwatch users add admin            # prompts for a password
 knightwatch --host 0.0.0.0 --enable-auth --system-resources
 ```
 
+Traffic isn't encrypted. On untrusted networks, put it behind HTTPS with the example configs for [nginx](deploy/nginx.conf.example) or [Caddy](deploy/Caddyfile.example); [Reverse Proxy](https://github.com/YofaGh/knightwatch/wiki/Reverse-Proxy) in the wiki has the steps.
+
 Commands (kill, restart, pause, …) are off until you allow them, and always need a login:
 
 ```bash
@@ -244,7 +246,7 @@ Everything else lives in the [Wiki](https://github.com/YofaGh/knightwatch/wiki):
 | [Configuration](https://github.com/YofaGh/knightwatch/wiki/Configuration) | [Screen Capture](https://github.com/YofaGh/knightwatch/wiki/Screen-Capture) | [API Reference](https://github.com/YofaGh/knightwatch/wiki/API-Reference) | [Dashboard](https://github.com/YofaGh/knightwatch/wiki/Dashboard) |
 | [Authentication](https://github.com/YofaGh/knightwatch/wiki/Authentication) | [Process Tracker](https://github.com/YofaGh/knightwatch/wiki/Process-Tracker) | [Events](https://github.com/YofaGh/knightwatch/wiki/Events) | [TUI (`kwtui`)](https://github.com/YofaGh/knightwatch/wiki/Knightwatch-tui) |
 | [Docker Image](https://github.com/YofaGh/knightwatch/wiki/Docker-Image) | [System Resources](https://github.com/YofaGh/knightwatch/wiki/System-Resources-Monitor) | [Socket](https://github.com/YofaGh/knightwatch/wiki/Socket) | [CLI (`kwctl`)](https://github.com/YofaGh/knightwatch/wiki/Knightwatch-cli) |
-| | [Systemd](https://github.com/YofaGh/knightwatch/wiki/Systemd-Monitor) | [Event History](https://github.com/YofaGh/knightwatch/wiki/Event-History) | [Telegram Bot](https://github.com/YofaGh/knightwatch/wiki/Telegram-Bot) |
+| [Reverse Proxy](https://github.com/YofaGh/knightwatch/wiki/Reverse-Proxy) | [Systemd](https://github.com/YofaGh/knightwatch/wiki/Systemd-Monitor) | [Event History](https://github.com/YofaGh/knightwatch/wiki/Event-History) | [Telegram Bot](https://github.com/YofaGh/knightwatch/wiki/Telegram-Bot) |
 | | [Docker](https://github.com/YofaGh/knightwatch/wiki/Docker-Tracker) | [Webhooks](https://github.com/YofaGh/knightwatch/wiki/Webhooks) | [Slack Bot](https://github.com/YofaGh/knightwatch/wiki/Slack-Bot) |
 
 ---
