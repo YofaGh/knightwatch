@@ -1,0 +1,21 @@
+# HTTPS in front of knightwatch with Caddy. Needs knightwatch newer than 2.3.0.
+#
+# 1. Add a user: knightwatch users add <name>
+# 2. In knightwatch's config.toml:
+#      [api]
+#      host = "127.0.0.1"                 # only the proxy can reach it
+#      enable_auth = true                 # or anyone can read everything
+#      trusted_proxies = ["127.0.0.1"]    # or 5 wrong passwords lock out everyone
+# 3. Replace the hostname below. Caddy gets the certificate itself, so the
+#    name must point at this machine, with ports 80 and 443 reachable.
+#
+# knightwatch needs its own hostname; a sub-path such as /knightwatch/ does
+# not work.
+
+knightwatch.example.com {
+	reverse_proxy 127.0.0.1:8083
+
+	# WebSocket at wss://knightwatch.example.com/ws, only if it is turned on
+	# under [sockets.ws].
+	# reverse_proxy /ws 127.0.0.1:8085
+}

@@ -7,10 +7,13 @@
     clippy::indexing_slicing
 )]
 
+use axum::http::HeaderMap;
 use std::net::{IpAddr, Ipv4Addr};
 
 use super::{
-    login::{FailedLogins, LOCKOUT_WINDOW, LoginOutcome, MAX_FAILED_LOGINS, check_login},
+    login::{
+        FailedLogins, LOCKOUT_WINDOW, LoginOutcome, MAX_FAILED_LOGINS, check_login, client_ip,
+    },
     users::{User, Users},
 };
 
@@ -183,4 +186,66 @@ async fn the_limiter_also_locks_a_chat_after_too_many_wrong_tokens() {
     assert!(!limits.is_locked(&8));
     limits.clear(&7);
     assert!(!limits.is_locked(&7));
+}
+
+// ───────────────────────── Client address behind a proxy ─────────────────────────
+
+/// The client address for these `X-Forwarded-For` lines, trusting `127.0.0.1` and `10.0.0.9`.
+fn seen_from(peer: &str, forwarded: &[&str]) -> String {
+    let mut headers = HeaderMap::new();
+    for value in forwarded {
+        headers.append("x-forwarded-for", value.parse().unwrap());
+    }
+    let trusted = ["127.0.0.1", "10.0.0.9"].map(|ip| ip.parse().unwrap());
+    client_ip(peer.parse().unwrap(), &headers, &trusted).to_string()
+}
+
+#[test]
+fn a_trusted_proxy_passes_on_the_client_address() {
+    assert_eq!(seen_from("127.0.0.1", &["203.0.113.7"]), "203.0.113.7");
+    assert_eq!(seen_from("127.0.0.1", &["2001:db8::7"]), "2001:db8::7");
+    // an IPv4 peer as a dual-stack listener reports it
+    assert_eq!(
+        seen_from("::ffff:127.0.0.1", &["203.0.113.7"]),
+        "203.0.113.7"
+    );
+}
+
+#[test]
+fn an_untrusted_peer_cannot_choose_its_address() {
+    assert_eq!(seen_from("198.51.100.1", &["203.0.113.7"]), "198.51.100.1");
+    let mut headers = HeaderMap::new();
+    headers.append("x-forwarded-for", "203.0.113.7".parse().unwrap());
+    let peer = "127.0.0.1".parse().unwrap();
+    assert_eq!(
+        client_ip(peer, &headers, &[]),
+        peer,
+        "nothing trusted by default"
+    );
+}
+
+#[test]
+fn addresses_the_client_put_in_front_are_ignored() {
+    assert_eq!(
+        seen_from("127.0.0.1", &["1.1.1.1, 203.0.113.7"]),
+        "203.0.113.7"
+    );
+    assert_eq!(
+        seen_from("127.0.0.1", &["1.1.1.1", "203.0.113.7"]),
+        "203.0.113.7"
+    );
+}
+
+#[test]
+fn a_chain_of_trusted_proxies_is_followed() {
+    assert_eq!(
+        seen_from("127.0.0.1", &["1.1.1.1, 203.0.113.7, 10.0.0.9"]),
+        "203.0.113.7"
+    );
+}
+
+#[test]
+fn a_missing_or_unreadable_header_falls_back_to_the_proxy() {
+    assert_eq!(seen_from("127.0.0.1", &[]), "127.0.0.1");
+    assert_eq!(seen_from("127.0.0.1", &["203.0.113.7, junk"]), "127.0.0.1");
 }
