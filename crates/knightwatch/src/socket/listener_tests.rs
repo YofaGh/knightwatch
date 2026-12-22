@@ -16,7 +16,7 @@ use tokio::{
 
 use kw_types::socket::{Frame, SocketAction, SocketMessage};
 
-use super::handle_client;
+use super::{accept_websocket, handle_client};
 use crate::{
     prelude::*,
     socket::{
@@ -132,4 +132,35 @@ async fn a_silent_client_should_time_out() {
         result.is_ok(),
         "handle_client should give up on a silent client"
     );
+}
+
+// ───────────────────────── accept_websocket ─────────────────────────
+
+#[tokio::test]
+async fn a_websocket_behind_a_trusted_proxy_keeps_the_client_address() {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+    let localhost = std::net::IpAddr::from([127, 0, 0, 1]);
+    for (trusted, expected) in [(vec![localhost], "203.0.113.7"), (vec![], "127.0.0.1")] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let mut request = format!("ws://{addr}/ws").into_client_request().unwrap();
+        request
+            .headers_mut()
+            .insert("x-forwarded-for", "203.0.113.7".parse().unwrap());
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (server, _) = listener.accept().await.unwrap();
+        let (transport, client) = within(async {
+            tokio::join!(
+                accept_websocket(server, &trusted),
+                tokio_tungstenite::client_async(request, stream)
+            )
+        })
+        .await;
+        client.unwrap();
+        assert_eq!(
+            transport.unwrap().peer_ip().map(|ip| ip.to_string()),
+            Some(expected.to_string())
+        );
+    }
 }

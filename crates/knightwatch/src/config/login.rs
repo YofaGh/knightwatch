@@ -1,6 +1,7 @@
 //! Password checks shared by the HTTP and socket logins: bcrypt off the async
 //! threads, the same cost for unknown users, and a per-IP failure limit.
 
+use axum::http::HeaderMap;
 use std::{
     collections::HashMap,
     hash::Hash,
@@ -103,6 +104,25 @@ pub async fn check_login(
         limits.record_failure(ip);
     }
     LoginOutcome::WrongCredentials
+}
+
+/// The address the login limit counts against: `peer`, or behind a trusted
+/// proxy the nearest `X-Forwarded-For` hop that isn't one. Read from the right,
+/// because a client can put anything on the left.
+pub fn client_ip(peer: IpAddr, headers: &HeaderMap, trusted: &[IpAddr]) -> IpAddr {
+    let mut hops = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .rev()
+        .flat_map(|value| value.to_str().unwrap_or_default().rsplit(','));
+    let mut ip = peer.to_canonical();
+    while trusted.iter().any(|t| t.to_canonical() == ip) {
+        let Some(Ok(hop)) = hops.next().map(|hop| hop.trim().parse::<IpAddr>()) else {
+            break;
+        };
+        ip = hop.to_canonical();
+    }
+    ip
 }
 
 /// Checks against the loaded users; `None` when no users are configured.

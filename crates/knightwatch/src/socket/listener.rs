@@ -1,4 +1,9 @@
-use tokio::task::JoinHandle;
+use std::net::IpAddr;
+use tokio::{net::TcpStream, task::JoinHandle};
+use tokio_tungstenite::tungstenite::{
+    self,
+    handshake::server::{ErrorResponse, Request, Response},
+};
 use tokio_util::sync::CancellationToken;
 
 use super::{
@@ -58,6 +63,21 @@ async fn handle_client(connection: &mut Transport) -> Result<()> {
     Ok(())
 }
 
+/// Does the websocket upgrade, noting the client's address from its headers.
+#[allow(clippy::result_large_err)] // the callback's type is tungstenite's
+async fn accept_websocket(
+    stream: TcpStream,
+    trusted_proxies: &[IpAddr],
+) -> tungstenite::Result<Transport> {
+    let mut ip = stream.peer_addr().ok().map(|a| a.ip());
+    let read_ip = |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
+        ip = ip.map(|peer| crate::config::client_ip(peer, request.headers(), trusted_proxies));
+        Ok(response)
+    };
+    let ws = tokio_tungstenite::accept_hdr_async(stream, read_ip).await?;
+    Ok(Transport::new_websocket(ws, ip))
+}
+
 fn spawn_server(
     host: &str,
     port: u16,
@@ -77,8 +97,8 @@ fn spawn_server(
                         Ok((stream, addr)) => {
                             tokio::spawn(async move {
                                 let mut stream = match protocol {
-                                    ServerProtocol::WebSocket => match tokio::time::timeout(HANDSHAKE_TIMEOUT, tokio_tungstenite::accept_async(stream)).await {
-                                        Ok(Ok(ws)) => Transport::new_websocket(ws),
+                                    ServerProtocol::WebSocket => match tokio::time::timeout(HANDSHAKE_TIMEOUT, accept_websocket(stream, &get_settings().api.trusted_proxies)).await {
+                                        Ok(Ok(transport)) => transport,
                                         Ok(Err(err)) => {
                                             error!("WebSocket handshake failed for {addr}: {err}");
                                             return;

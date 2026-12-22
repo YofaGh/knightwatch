@@ -71,7 +71,7 @@ async fn ws_over_tcp() -> (Transport, Ws<TcpStream>) {
             .0
     };
     let (server, client) = tokio::join!(server, client);
-    (Transport::new_websocket(server), client)
+    (Transport::new_websocket(server, None), client)
 }
 
 async fn within<F: Future>(fut: F) -> F::Output {

@@ -617,3 +617,12 @@ fn example_file_lists_every_key() {
         ]
     );
 }
+
+#[test]
+fn trusted_proxies_are_ip_addresses() {
+    assert_eq!(Settings::default().api.trusted_proxies.len(), 0);
+    let s = parse("[api]\ntrusted_proxies = [\"127.0.0.1\", \"::1\"]\n");
+    assert_eq!(s.api.trusted_proxies.len(), 2);
+    let bad = "[api]\ntrusted_proxies = [\"localhost\"]\n";
+    assert!(Settings::parse(bad, Path::new("config.toml")).is_err());
+}

@@ -1,4 +1,5 @@
 use std::{
+    net::IpAddr,
     pin::Pin,
     task::{Context, Poll},
 };
@@ -12,7 +13,8 @@ use super::ws_adapter::WebSocketAdapter;
 #[derive(Debug)]
 pub enum Transport {
     Tcp(Box<TcpStream>),
-    WebSocket(Box<WebSocketAdapter<TcpStream>>),
+    /// The address is the client's, which behind a proxy is not the peer's.
+    WebSocket(Box<WebSocketAdapter<TcpStream>>, Option<IpAddr>),
 }
 
 impl Transport {
@@ -21,16 +23,18 @@ impl Transport {
     }
 
     /// The remote address, used to rate-limit logins.
-    pub fn peer_ip(&self) -> Option<std::net::IpAddr> {
-        let stream = match self {
-            Self::Tcp(stream) => stream.as_ref(),
-            Self::WebSocket(adapter) => adapter.get_ref(),
-        };
-        stream.peer_addr().ok().map(|a| a.ip())
+    pub fn peer_ip(&self) -> Option<IpAddr> {
+        match self {
+            Self::Tcp(stream) => stream.peer_addr().ok().map(|a| a.ip().to_canonical()),
+            Self::WebSocket(_, ip) => *ip,
+        }
     }
 
-    pub fn new_websocket(ws: tokio_tungstenite::WebSocketStream<TcpStream>) -> Self {
-        Self::WebSocket(Box::new(WebSocketAdapter::new(ws)))
+    pub fn new_websocket(
+        ws: tokio_tungstenite::WebSocketStream<TcpStream>,
+        ip: Option<IpAddr>,
+    ) -> Self {
+        Self::WebSocket(Box::new(WebSocketAdapter::new(ws)), ip)
     }
 }
 
@@ -42,7 +46,7 @@ impl AsyncRead for Transport {
     ) -> Poll<Result<()>> {
         match &mut *self {
             Self::Tcp(stream) => Pin::new(stream.as_mut()).poll_read(cx, buf),
-            Self::WebSocket(adapter) => Pin::new(adapter.as_mut()).poll_read(cx, buf),
+            Self::WebSocket(adapter, _) => Pin::new(adapter.as_mut()).poll_read(cx, buf),
         }
     }
 }
@@ -51,21 +55,21 @@ impl AsyncWrite for Transport {
     fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context, buf: &[u8]) -> Poll<Result<usize>> {
         match &mut *self {
             Self::Tcp(stream) => Pin::new(stream.as_mut()).poll_write(cx, buf),
-            Self::WebSocket(adapter) => Pin::new(adapter.as_mut()).poll_write(cx, buf),
+            Self::WebSocket(adapter, _) => Pin::new(adapter.as_mut()).poll_write(cx, buf),
         }
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context) -> Poll<Result<()>> {
         match &mut *self {
             Self::Tcp(stream) => Pin::new(stream.as_mut()).poll_flush(cx),
-            Self::WebSocket(adapter) => Pin::new(adapter.as_mut()).poll_flush(cx),
+            Self::WebSocket(adapter, _) => Pin::new(adapter.as_mut()).poll_flush(cx),
         }
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context) -> Poll<Result<()>> {
         match &mut *self {
             Self::Tcp(stream) => Pin::new(stream.as_mut()).poll_shutdown(cx),
-            Self::WebSocket(adapter) => Pin::new(adapter.as_mut()).poll_shutdown(cx),
+            Self::WebSocket(adapter, _) => Pin::new(adapter.as_mut()).poll_shutdown(cx),
         }
     }
 }

@@ -5,6 +5,7 @@
 use clap::{ArgMatches, parser::ValueSource};
 use serde::Deserialize;
 use std::{
+    net::IpAddr,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -34,6 +35,9 @@ pub struct Api {
     pub host: String,
     pub port: u16,
     pub enable_auth: bool,
+    /// Reverse proxies whose `X-Forwarded-For` is believed by the login limit.
+    /// Each must set that header itself, or clients can fake their address.
+    pub trusted_proxies: Vec<IpAddr>,
     pub enable_shutdown: bool,
     pub dashboard: bool,
     pub session_idle_timeout_mins: u64,
@@ -124,6 +128,7 @@ impl Default for Api {
             host: LOCALHOST.to_string(),
             port: 8083,
             enable_auth: false,
+            trusted_proxies: Vec::new(),
             enable_shutdown: false,
             dashboard: true,
             session_idle_timeout_mins: 30,

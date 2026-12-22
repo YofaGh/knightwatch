@@ -21,7 +21,7 @@ mod settings_tests;
 mod toml_file_tests;
 
 pub use app::{config_path, get_secrets, get_settings, handle_command, init_config};
-pub use login::{FailedLogins, LoginOutcome, login};
+pub use login::{FailedLogins, LoginOutcome, client_ip, login};
 pub use paths::log_dir;
 pub use settings::Settings;
 pub use toml_file::set_update_check;

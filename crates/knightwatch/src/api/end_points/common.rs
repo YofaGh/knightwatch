@@ -1,7 +1,7 @@
 use axum::{
     Extension,
     extract::{ConnectInfo, Query, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::Json,
 };
 use axum_extra::{TypedHeader, headers};
@@ -11,7 +11,10 @@ use kw_types::api::{
 };
 
 use super::super::{session, utils::internal_server_error};
-use crate::{config::LoginOutcome, observability::history};
+use crate::{
+    config::{LoginOutcome, client_ip, get_settings},
+    observability::history,
+};
 
 pub async fn shutdown(
     State(cancel_token): State<tokio_util::sync::CancellationToken>,
@@ -66,9 +69,16 @@ pub async fn info() -> Json<kw_types::Info> {
 /// (tests); such logins are not rate-limited.
 pub async fn login(
     connect_info: Option<Extension<ConnectInfo<std::net::SocketAddr>>>,
+    request_headers: HeaderMap,
     Json(body): Json<LoginRequest>,
 ) -> Result<Json<LoginResponse>, StatusCode> {
-    let ip = connect_info.map(|Extension(ConnectInfo(addr))| addr.ip());
+    let ip = connect_info.map(|Extension(ConnectInfo(addr))| {
+        client_ip(
+            addr.ip(),
+            &request_headers,
+            &get_settings().api.trusted_proxies,
+        )
+    });
     match crate::config::login(&body.username, body.password, ip).await {
         None => return Err(StatusCode::NOT_FOUND),
         Some(LoginOutcome::Success(_)) => {}
