@@ -11,6 +11,8 @@ pub trait ProcessSource: Send {
     /// Refresh one process without usage numbers, keeping the others as they are.
     fn refresh_pid(&mut self, pid: u32);
     fn snapshot(&self, pid: u32) -> Option<ProcessSnapshot>;
+    /// Unix seconds.
+    fn start_time(&self, pid: u32) -> Option<u64>;
     /// `(pid, parent)` for every process that has a parent.
     fn parents(&self) -> Vec<(u32, u32)>;
     /// `(pid, cpu, memory, disk)` for every process.
@@ -53,6 +55,12 @@ impl ProcessSource for SysinfoSource {
 
     fn snapshot(&self, pid: u32) -> Option<ProcessSnapshot> {
         self.0.process(Pid::from_u32(pid)).map(Into::into)
+    }
+
+    fn start_time(&self, pid: u32) -> Option<u64> {
+        self.0
+            .process(Pid::from_u32(pid))
+            .map(sysinfo::Process::start_time)
     }
 
     fn parents(&self) -> Vec<(u32, u32)> {

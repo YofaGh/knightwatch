@@ -26,6 +26,13 @@ pub enum ProcessTrackerQuery {
         limit: usize,
         response: oneshot::Sender<Vec<ProcessSnapshot>>,
     },
+    /// The same top list, slimmed down for alerts. Empty while polling is paused,
+    /// as the list would be stale.
+    GetTopUsage {
+        by: kw_types::process::ProcessesSortKey,
+        limit: usize,
+        response: oneshot::Sender<Vec<super::process::ProcessUsage>>,
+    },
     GetTrackedPids {
         response: oneshot::Sender<Vec<u32>>,
     },
@@ -55,6 +62,15 @@ pub enum ProcessTrackerCommand {
         pid: u32,
         signal: ProcessSignal,
         response: oneshot::Sender<Result<bool>>,
+    },
+    /// `KillProcess`, but only if the PID still belongs to the process that started
+    /// at `start_time`. Responds with `Ok(None)` if it does not.
+    KillSameProcess {
+        user: DisplayUser,
+        pid: u32,
+        start_time: u64,
+        signal: ProcessSignal,
+        response: oneshot::Sender<Result<Option<bool>>>,
     },
     /// Kill a root process and every descendant in its subtree.
     /// Responds with the list of PIDs that were successfully signalled.

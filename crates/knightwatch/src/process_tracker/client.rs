@@ -2,7 +2,10 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 
 use kw_types::process::{ProcessSnapshot, ProcessStatus, ProcessTree};
 
-use super::commands::{ProcessTrackerCommand, ProcessTrackerQuery};
+use super::{
+    commands::{ProcessTrackerCommand, ProcessTrackerQuery},
+    process::ProcessUsage,
+};
 use crate::prelude::*;
 
 /// Subscribe to tracker events (e.g. from a Telegram bot or WebSocket handler).
@@ -136,6 +139,27 @@ pub async fn get_top_processes(
     rx.await.unwrap_or_default()
 }
 
+/// The top list as alerts show it.
+/// Empty when the tracker is off, paused, or not tracking top processes.
+#[expect(dead_code, reason = "alerts call this from the next change on")]
+pub async fn get_top_usage(
+    by: kw_types::process::ProcessesSortKey,
+    limit: usize,
+) -> Vec<ProcessUsage> {
+    let Some(tx_ref) = get_process_tracker_query_sender() else {
+        return Vec::new();
+    };
+    let (tx, rx) = oneshot::channel();
+    let _ = tx_ref
+        .send(ProcessTrackerQuery::GetTopUsage {
+            by,
+            limit,
+            response: tx,
+        })
+        .await;
+    rx.await.unwrap_or_default()
+}
+
 pub async fn get_poll_status() -> Option<kw_types::polling::PollStatus> {
     let (tx, rx) = oneshot::channel();
     let _ = get_process_tracker_query_sender()?
@@ -164,6 +188,32 @@ pub async fn kill_process(
         .send(ProcessTrackerCommand::KillProcess {
             user,
             pid,
+            signal,
+            response: tx,
+        })
+        .await;
+    rx.await.map_err(|err| Error::channel_closed(&err))?
+}
+
+/// `kill_process` for a PID seen a while ago, such as in an alert.
+///
+/// Returns `Ok(None)`, signalling nothing, if the process that started at
+/// `start_time` is gone, even when its PID belongs to another process now.
+#[expect(dead_code, reason = "the alerts' Kill button will call this")]
+pub async fn kill_same_process(
+    user: DisplayUser,
+    pid: u32,
+    start_time: u64,
+    signal: kw_types::process::ProcessSignal,
+) -> Result<Option<bool>> {
+    let tx_ref =
+        get_process_tracker_command_sender().ok_or_else(Error::process_commands_disabled)?;
+    let (tx, rx) = oneshot::channel();
+    let _ = tx_ref
+        .send(ProcessTrackerCommand::KillSameProcess {
+            user,
+            pid,
+            start_time,
             signal,
             response: tx,
         })

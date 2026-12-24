@@ -4,6 +4,18 @@ use kw_types::process::ProcessSnapshot;
 
 use crate::utils::now_rfc3339;
 
+/// A process as an alert lists it. Alerts reach webhooks and the event history, so
+/// this leaves out the command line, working directory and open files.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct ProcessUsage {
+    pub pid: u32,
+    pub name: String,
+    pub cpu_usage: f32,
+    pub memory_bytes: u64,
+    /// Unix seconds. With the PID it identifies the process, as PIDs are reused.
+    pub start_time: u64,
+}
+
 pub struct RootProcess {
     pub root_pid: u32,
     pub first_tick: bool,
