@@ -11,4 +11,5 @@ pub use kw_types::process::{
 
 pub use client::*;
 pub use event::ProcessTrackerEvent;
+pub use process::ProcessUsage;
 pub use tracker::{init_process_tracker, start_process_tracker};

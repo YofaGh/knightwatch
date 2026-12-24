@@ -141,7 +141,6 @@ pub async fn get_top_processes(
 
 /// The top list as alerts show it.
 /// Empty when the tracker is off, paused, or not tracking top processes.
-#[expect(dead_code, reason = "alerts call this from the next change on")]
 pub async fn get_top_usage(
     by: kw_types::process::ProcessesSortKey,
     limit: usize,

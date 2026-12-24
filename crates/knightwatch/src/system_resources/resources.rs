@@ -1,3 +1,4 @@
+use futures::future::BoxFuture;
 use std::{
     collections::BTreeMap,
     sync::{Mutex, OnceLock},
@@ -9,6 +10,7 @@ use tokio::{
 
 use kw_types::{
     polling::Poll,
+    process::ProcessesSortKey,
     resources::{BatteryState, RefreshMask, SystemSnapshot, Thresholds},
 };
 
@@ -21,7 +23,10 @@ use super::{
     source::{ResourceSource, SysinfoSource},
     system::ThresholdAlarm,
 };
-use crate::prelude::*;
+use crate::{
+    prelude::*,
+    process_tracker::{ProcessUsage, get_top_usage},
+};
 
 /// How far below the threshold a value must drop before we consider it "cleared".
 /// Prevents rapid on/off flapping when a value hovers right at the line.
@@ -30,6 +35,20 @@ const THRESHOLD_HYSTERESIS: f32 = 5.0;
 /// Once alarmed, how long to wait before re-emitting the same alert if the
 /// condition is still active (instead of spamming every tick).
 const THRESHOLD_REPEAT_COOLDOWN: Duration = Duration::from_mins(5);
+
+/// How many processes a CPU or memory alert lists.
+const ALERT_PROCESSES: usize = 3;
+
+/// How long an alert waits for that list before going out without it.
+const TOP_LOOKUP_TIMEOUT: Duration = Duration::from_secs(1);
+
+type TopLookup = fn(ProcessesSortKey) -> BoxFuture<'static, Vec<ProcessUsage>>;
+
+async fn top_processes(lookup: TopLookup, by: ProcessesSortKey) -> Vec<ProcessUsage> {
+    tokio::time::timeout(TOP_LOOKUP_TIMEOUT, lookup(by))
+        .await
+        .unwrap_or_default()
+}
 
 struct SystemResourcesState {
     last_snapshot: Option<SystemSnapshot>,
@@ -77,6 +96,7 @@ struct SystemResources<S = SysinfoSource> {
     thresholds: Thresholds,
     first_tick: bool,
     refresh_mask: RefreshMask,
+    top_lookup: TopLookup,
 }
 
 impl SystemResources {
@@ -89,6 +109,7 @@ impl SystemResources {
             thresholds: Thresholds::default(),
             first_tick: true,
             refresh_mask: RefreshMask::default(),
+            top_lookup: |by| Box::pin(get_top_usage(by, ALERT_PROCESSES)),
         }
     }
 }
@@ -118,7 +139,7 @@ impl<S: ResourceSource> SystemResources<S> {
                     self.handle_command(command);
                 }
                 _ = tick => {
-                    self.handle_tick();
+                    self.handle_tick().await;
                 }
             }
         }
@@ -280,7 +301,7 @@ impl<S: ResourceSource> SystemResources<S> {
     // Tick — refresh sysinfo, build snapshot, emit events
     // -----------------------------------------------------------------------
 
-    fn handle_tick(&mut self) {
+    async fn handle_tick(&mut self) {
         self.source.refresh(&self.refresh_mask);
         let snapshot = self.build_snapshot();
         // CPU
@@ -289,9 +310,12 @@ impl<S: ResourceSource> SystemResources<S> {
             snapshot.cpu.usage_percent,
             self.thresholds.cpu_warn,
         ) {
+            // looked up first, so `self` is not borrowed while waiting
+            let top_processes = top_processes(self.top_lookup, ProcessesSortKey::Cpu).await;
             self.emit_event(SystemResourcesEvent::CpuThresholdExceeded {
                 usage_percent: snapshot.cpu.usage_percent,
                 threshold: self.thresholds.cpu_warn,
+                top_processes,
             });
         }
         // Memory
@@ -300,9 +324,12 @@ impl<S: ResourceSource> SystemResources<S> {
             snapshot.memory.used_percent,
             self.thresholds.memory_warn,
         ) {
+            // looked up first, so `self` is not borrowed while waiting
+            let top_processes = top_processes(self.top_lookup, ProcessesSortKey::Memory).await;
             self.emit_event(SystemResourcesEvent::MemoryThresholdExceeded {
                 used_percent: snapshot.memory.used_percent,
                 threshold: self.thresholds.memory_warn,
+                top_processes,
             });
         }
         // Disks (a disk that is no longer listed takes its alarm with it)

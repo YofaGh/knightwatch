@@ -39,13 +39,7 @@ pub fn decode_action(action_id: &str) -> Option<SlackAction> {
 }
 
 pub fn section(text: &str) -> SlackBlock {
-    let text = if text.chars().count() > MAX_SECTION_CHARS {
-        let mut t: String = text.chars().take(MAX_SECTION_CHARS - 1).collect();
-        t.push('…');
-        t
-    } else {
-        text.to_string()
-    };
+    let text = crate::utils::cut(text, MAX_SECTION_CHARS);
     SlackSectionBlock::new()
         .with_text(SlackBlockText::MarkDown(SlackBlockMarkDownText::new(text)))
         .into()
