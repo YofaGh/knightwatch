@@ -1,5 +1,6 @@
 use std::sync::Mutex;
 
+use super::mutes::MuteTarget;
 use crate::{
     process_tracker::ProcessSignal,
     system_resources::{RefreshMask, Thresholds},
@@ -138,7 +139,7 @@ impl SystemdCallbackAction {
                 // too long for Telegram: send a reference instead ('#' can't appear in unit names)
                 format!(
                     "sd_control:#{}:{}",
-                    long_unit_ref(unit_name),
+                    long_name_ref(unit_name),
                     action.as_str()
                 )
             }
@@ -150,7 +151,7 @@ impl SystemdCallbackAction {
         let (unit_name, action) = s.strip_prefix("sd_control:")?.rsplit_once(':')?;
         let action = ServiceAction::try_from(action).ok()?;
         let unit_name = match unit_name.strip_prefix('#') {
-            Some(n) => long_unit_name(n.parse().ok()?)?,
+            Some(n) => long_name(n.parse().ok()?)?,
             None => unit_name.to_string(),
         };
         Some(Self::Control { unit_name, action })
@@ -160,12 +161,12 @@ impl SystemdCallbackAction {
 /// Telegram rejects a message whose button callback data is longer than this.
 const MAX_CALLBACK_DATA_BYTES: usize = 64;
 
-// shortcut: unit names too long for callback data live here until restart, so
+// shortcut: names too long for callback data live here until restart, so
 // their buttons stop working after one; it only grows with distinct long names
-static LONG_UNIT_NAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static LONG_NAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-fn long_unit_ref(name: &str) -> usize {
-    let mut names = LONG_UNIT_NAMES
+fn long_name_ref(name: &str) -> usize {
+    let mut names = LONG_NAMES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     names.iter().position(|n| n == name).unwrap_or_else(|| {
@@ -175,11 +176,114 @@ fn long_unit_ref(name: &str) -> usize {
     })
 }
 
-fn long_unit_name(n: usize) -> Option<String> {
-    let names = LONG_UNIT_NAMES
+fn long_name(n: usize) -> Option<String> {
+    let names = LONG_NAMES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     names.get(n).cloned()
+}
+
+/// Buttons on alerts and on the messages that answer them.
+#[cfg_attr(not(test), expect(dead_code, reason = "the alert buttons will use it"))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AlertCallbackAction {
+    /// `"al_kill:4121:1766570000:ffmpeg"`: ask before killing. The name is only for the
+    /// question, and is cut to fit.
+    Kill {
+        pid: u32,
+        start_time: u64,
+        name: String,
+    },
+    /// `"al_killok:4121:1766570000"`
+    KillConfirmed { pid: u32, start_time: u64 },
+    /// `"al_cancel"`
+    Cancel,
+    /// `"al_mute:cpu"` or `"al_mute:disk:/data"`
+    Mute(MuteTarget),
+    /// `"al_unmute:unit:nginx.service"`
+    Unmute(MuteTarget),
+}
+
+#[cfg_attr(not(test), expect(dead_code, reason = "the alert buttons will use it"))]
+impl AlertCallbackAction {
+    pub fn encode(&self) -> String {
+        match self {
+            Self::Kill {
+                pid,
+                start_time,
+                name,
+            } => {
+                let mut data = format!("al_kill:{pid}:{start_time}:");
+                for c in name.chars() {
+                    if data.len().saturating_add(c.len_utf8()) > MAX_CALLBACK_DATA_BYTES {
+                        break;
+                    }
+                    data.push(c);
+                }
+                data
+            }
+            Self::KillConfirmed { pid, start_time } => format!("al_killok:{pid}:{start_time}"),
+            Self::Cancel => "al_cancel".to_string(),
+            Self::Mute(target) => encode_mute_target("al_mute", target),
+            Self::Unmute(target) => encode_mute_target("al_unmute", target),
+        }
+    }
+
+    pub fn decode(s: &str) -> Option<Self> {
+        if s == "al_cancel" {
+            return Some(Self::Cancel);
+        }
+        let (action, rest) = s.split_once(':')?;
+        match action {
+            "al_kill" => {
+                let (pid, rest) = rest.split_once(':')?;
+                // the name is last, so it keeps any ':' it has
+                let (start_time, name) = rest.split_once(':')?;
+                Some(Self::Kill {
+                    pid: pid.parse().ok()?,
+                    start_time: start_time.parse().ok()?,
+                    name: name.to_string(),
+                })
+            }
+            "al_killok" => {
+                let (pid, start_time) = rest.split_once(':')?;
+                Some(Self::KillConfirmed {
+                    pid: pid.parse().ok()?,
+                    start_time: start_time.parse().ok()?,
+                })
+            }
+            "al_mute" => decode_mute_target(rest).map(Self::Mute),
+            "al_unmute" => decode_mute_target(rest).map(Self::Unmute),
+            _ => None,
+        }
+    }
+}
+
+fn encode_mute_target(action: &str, target: &MuteTarget) -> String {
+    let (kind, name) = target.parts();
+    let Some(name) = name else {
+        return format!("{action}:{kind}");
+    };
+    let data = format!("{action}:{kind}:{name}");
+    if data.len() <= MAX_CALLBACK_DATA_BYTES {
+        return data;
+    }
+    // no mount point, unit or container name starts with '#'
+    format!("{action}:{kind}:#{}", long_name_ref(name))
+}
+
+fn decode_mute_target(s: &str) -> Option<MuteTarget> {
+    let Some((kind, name)) = s.split_once(':') else {
+        return MuteTarget::from_parts(s, None);
+    };
+    let name = match name.strip_prefix('#') {
+        Some(n) => long_name(n.parse().ok()?)?,
+        None => name.to_string(),
+    };
+    if name.is_empty() {
+        return None;
+    }
+    MuteTarget::from_parts(kind, Some(name))
 }
 
 /// Inline-button callback actions for docker container commands.

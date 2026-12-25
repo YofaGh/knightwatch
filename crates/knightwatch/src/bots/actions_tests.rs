@@ -9,9 +9,12 @@
 )]
 
 use crate::{
-    bots::actions::{
-        DockerCallbackAction, ProcessCallbackAction, SystemResourcesCallbackAction,
-        SystemdCallbackAction,
+    bots::{
+        actions::{
+            AlertCallbackAction, DockerCallbackAction, ProcessCallbackAction,
+            SystemResourcesCallbackAction, SystemdCallbackAction,
+        },
+        mutes::MuteTarget,
     },
     process_tracker::ProcessSignal,
     system_resources::{RefreshMask, Thresholds},
@@ -477,4 +480,134 @@ fn systemd_control_roundtrips_unit_name_with_at_sign() {
         action: ServiceAction::Restart,
     };
     assert_eq!(SystemdCallbackAction::decode(&a.encode()), Some(a));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AlertCallbackAction
+// ─────────────────────────────────────────────────────────────────────────────
+
+fn mute_targets(name: &str) -> [MuteTarget; 3] {
+    [
+        MuteTarget::Disk(name.into()),
+        MuteTarget::Unit(name.into()),
+        MuteTarget::Container(name.into()),
+    ]
+}
+
+#[test]
+fn alert_actions_encode_exactly() {
+    let cases = [
+        (
+            AlertCallbackAction::Kill {
+                pid: 4121,
+                start_time: 1_766_570_000,
+                name: "ffmpeg".into(),
+            },
+            "al_kill:4121:1766570000:ffmpeg",
+        ),
+        (
+            AlertCallbackAction::KillConfirmed {
+                pid: 4121,
+                start_time: 1_766_570_000,
+            },
+            "al_killok:4121:1766570000",
+        ),
+        (AlertCallbackAction::Cancel, "al_cancel"),
+        (AlertCallbackAction::Mute(MuteTarget::Cpu), "al_mute:cpu"),
+        (
+            AlertCallbackAction::Mute(MuteTarget::Disk("/data".into())),
+            "al_mute:disk:/data",
+        ),
+        (
+            AlertCallbackAction::Unmute(MuteTarget::Unit("nginx.service".into())),
+            "al_unmute:unit:nginx.service",
+        ),
+    ];
+    for (action, text) in cases {
+        assert_eq!(action.encode(), text);
+        assert_eq!(AlertCallbackAction::decode(text), Some(action));
+    }
+}
+
+#[test]
+fn every_mute_target_round_trips() {
+    let mut targets = vec![MuteTarget::Cpu, MuteTarget::Memory, MuteTarget::Battery];
+    targets.extend(mute_targets("C:\\"));
+    targets.extend(mute_targets("web"));
+    for target in targets {
+        for action in [
+            AlertCallbackAction::Mute(target.clone()),
+            AlertCallbackAction::Unmute(target),
+        ] {
+            assert_eq!(AlertCallbackAction::decode(&action.encode()), Some(action));
+        }
+    }
+}
+
+#[test]
+fn long_alert_targets_fit_and_round_trip() {
+    for target in mute_targets(&"long-alert-target".repeat(12)) {
+        for action in [
+            AlertCallbackAction::Mute(target.clone()),
+            AlertCallbackAction::Unmute(target),
+        ] {
+            let encoded = action.encode();
+            assert!(encoded.len() <= 64, "{encoded}");
+            assert_eq!(AlertCallbackAction::decode(&encoded), Some(action));
+        }
+    }
+}
+
+#[test]
+fn a_long_kill_name_is_cut_to_fit() {
+    let encoded = AlertCallbackAction::Kill {
+        pid: u32::MAX,
+        start_time: u64::MAX,
+        name: "é".repeat(200),
+    }
+    .encode();
+
+    assert!(encoded.len() <= 64, "{encoded}");
+    match AlertCallbackAction::decode(&encoded) {
+        Some(AlertCallbackAction::Kill {
+            pid,
+            start_time,
+            name,
+        }) => {
+            assert_eq!((pid, start_time), (u32::MAX, u64::MAX));
+            assert!(name.starts_with('é'), "{name}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_process_name_may_contain_colons() {
+    let action = AlertCallbackAction::Kill {
+        pid: 1,
+        start_time: 2,
+        name: "kworker/0:1".into(),
+    };
+    assert_eq!(AlertCallbackAction::decode(&action.encode()), Some(action));
+}
+
+#[test]
+fn bad_alert_actions_are_refused() {
+    for bad in [
+        "al_kill:x:1:a",
+        "al_kill:1",
+        "al_kill:1:2",
+        "al_killok:1",
+        "al_killok:1:2:3",
+        "al_mute:",
+        "al_mute:nope",
+        "al_mute:disk",
+        "al_mute:disk:",
+        "al_mute:cpu:x",
+        "al_mute:unit:#99999999",
+        "al_nope",
+        "",
+    ] {
+        assert_eq!(AlertCallbackAction::decode(bad), None, "input {bad:?}");
+    }
 }
