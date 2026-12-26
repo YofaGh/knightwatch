@@ -2,6 +2,7 @@ use std::fmt::Write;
 
 use super::display::SlackDisplay;
 use crate::{
+    bots::mutes::MuteNote,
     docker_tracker::{ContainerHealth, ContainerStatus, DockerTrackerEvent},
     process_tracker::{ProcessTrackerEvent, ProcessUsage},
     screen_capture::ScreenCaptureEvent,
@@ -293,6 +294,16 @@ pub fn format_systemd_event(event: &SystemdEvent) -> Option<String> {
                 ))
             }
         }
+    }
+}
+
+pub fn format_mute_note(note: &MuteNote) -> String {
+    let user = escape_mrkdwn(&note.user);
+    let target = escape_mrkdwn(&note.target.to_string());
+    if note.muted {
+        format!("🔕 {user} muted {target} alerts for 1h")
+    } else {
+        format!("🔔 {user} unmuted {target} alerts")
     }
 }
 

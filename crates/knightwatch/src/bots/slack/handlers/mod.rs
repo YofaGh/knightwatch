@@ -1,3 +1,4 @@
+mod alert;
 mod auth;
 mod docker;
 mod process;
@@ -138,6 +139,7 @@ pub async fn handle_action(ctx: &Ctx, action: SlackAction) -> SlackMessageConten
         }
         SlackAction::Systemd(a) => systemd::handle_systemd_action(&ctx.user_id, a).await,
         SlackAction::Docker(a) => docker::handle_docker_action(&ctx.user_id, a).await,
+        SlackAction::Alert(a) => alert::handle_alert_action(&ctx.user_id, a).await,
     }
 }
 

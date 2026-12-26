@@ -1,10 +1,11 @@
 use kw_types::systemd::{SystemdSnapshot, UnitActiveState, UnitLoadState, UnitSnapshot, UnitType};
 
-use super::*;
+use super::{super::mutes, *};
 use crate::{
     docker_tracker::{ContainerHealth, ContainerSnapshot, ContainerStatus},
     process_tracker::ProcessUsage,
     system_resources::BatteryState,
+    systemd::ServiceAction,
 };
 
 const ALL: Allowed = Allowed {
@@ -18,6 +19,14 @@ const NONE: Allowed = Allowed {
     docker: false,
 };
 const FULL_ID: &str = "abc123def4567890abc123def4567890abc123def4567890abc123def4567890";
+
+fn user() -> DisplayUser {
+    DisplayUser {
+        username: "yousef".into(),
+        telegram_chat_id: None,
+        slack_user_id: None,
+    }
+}
 
 fn usage(pid: u32, name: &str) -> ProcessUsage {
     ProcessUsage {
@@ -233,4 +242,57 @@ fn snapshots_and_container_lists_cannot_be_muted() {
     ] {
         assert_no_buttons(&event, None);
     }
+}
+
+fn unit_failed(name: &str) -> SystemdEvent {
+    SystemdEvent::UnitFailed {
+        unit_name: name.into(),
+        previous_state: UnitActiveState::Active,
+    }
+}
+
+// The mutes are shared between tests, so each of these uses units of its own.
+
+#[test]
+fn a_muted_event_is_not_sent() {
+    let name = "muted-event.service";
+    mutes::mute(&user(), MuteTarget::Unit(name.into()));
+
+    assert_eq!(to_send(&unit_failed(name), ALL), None);
+    let recovered = SystemdEvent::UnitRecovered {
+        unit_name: name.into(),
+    };
+    assert_eq!(to_send(&recovered, ALL), None);
+    let other = unit_failed("not-muted-event.service");
+    assert_eq!(to_send(&other, ALL), Some(other.buttons(ALL)));
+
+    mutes::unmute(&user(), &MuteTarget::Unit(name.into()));
+    assert!(to_send(&unit_failed(name), ALL).is_some());
+}
+
+#[test]
+fn command_results_ignore_mutes() {
+    let name = "muted-command.service";
+    mutes::mute(&user(), MuteTarget::Unit(name.into()));
+    // the action type is private to its module, so it is made from JSON
+    let action = serde_json::json!({
+        "Control": { "unit_name": name, "action": ServiceAction::Restart }
+    });
+
+    let event = SystemdEvent::CommandExecuted {
+        user: user(),
+        action: serde_json::from_value(action).unwrap(),
+        success: true,
+        error: None,
+    };
+
+    assert_eq!(to_send(&event, ALL), Some(vec![]));
+}
+
+#[test]
+fn the_kill_signal_is_supported_here() {
+    let signal = alert_kill_signal();
+    assert!(ProcessSignal::get_supported_signals().contains(&signal));
+    #[cfg(not(windows))]
+    assert_eq!(signal, ProcessSignal::Term);
 }

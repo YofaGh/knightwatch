@@ -157,6 +157,8 @@ impl<S: ProcessSource> ProcessTracker<S> {
                     Vec::new()
                 } else {
                     self.top_processes(by, limit)
+                        // every process reads 0% until the second tick
+                        .filter(|p| !matches!(by, ProcessesSortKey::Cpu) || p.cpu_usage > 0.0)
                         .filter_map(|p| {
                             Some(ProcessUsage {
                                 pid: p.pid,

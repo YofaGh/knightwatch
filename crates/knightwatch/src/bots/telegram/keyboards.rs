@@ -267,7 +267,6 @@ pub fn docker_container_keyboard(id: &str) -> InlineKeyboardMarkup {
 
 /// One Kill per row, as their labels are long, then the rest on one row.
 /// `None` when there are no buttons.
-#[cfg_attr(not(test), expect(dead_code, reason = "the notifiers will use it"))]
 pub fn alert_keyboard(buttons: &[AlertButton]) -> Option<InlineKeyboardMarkup> {
     let mut rows = Vec::new();
     let mut last = Vec::new();
@@ -310,7 +309,6 @@ pub fn alert_keyboard(buttons: &[AlertButton]) -> Option<InlineKeyboardMarkup> {
     (!rows.is_empty()).then(|| InlineKeyboardMarkup::new(rows))
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "the notifiers will use it"))]
 pub fn kill_confirm_keyboard(pid: u32, start_time: u64) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new([[
         InlineKeyboardButton::callback(
@@ -321,7 +319,6 @@ pub fn kill_confirm_keyboard(pid: u32, start_time: u64) -> InlineKeyboardMarkup 
     ]])
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "the notifiers will use it"))]
 pub fn unmute_keyboard(target: &MuteTarget) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new([[InlineKeyboardButton::callback(
         "🔔 Unmute",

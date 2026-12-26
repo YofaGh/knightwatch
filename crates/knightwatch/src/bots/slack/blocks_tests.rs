@@ -45,6 +45,22 @@ fn all_messages() -> Vec<Vec<SlackBlock>> {
         system_resources_actions(),
         unit_control_actions("getty@tty1.service"),
         docker_container_actions("abc123def456"),
+        alert_actions(&[
+            AlertButton::Kill {
+                pid: 1,
+                start_time: 100,
+                name: "ffmpeg".into(),
+            },
+            AlertButton::Kill {
+                pid: 2,
+                start_time: 100,
+                name: "node".into(),
+            },
+            AlertButton::RestartUnit("nginx.service".into()),
+            AlertButton::RestartContainer("abc123def456".into()),
+            AlertButton::Mute(MuteTarget::Disk("/data".into())),
+        ]),
+        unmute_actions(&MuteTarget::Cpu),
     ];
     for s in [
         Subsystem::ProcessTracker,

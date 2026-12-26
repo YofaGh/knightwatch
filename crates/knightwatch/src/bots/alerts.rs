@@ -1,8 +1,8 @@
-use super::mutes::MuteTarget;
+use super::mutes::{self, MuteTarget};
 use crate::{
     docker_tracker::{ContainerHealth, ContainerStatus, DockerTrackerEvent},
     prelude::*,
-    process_tracker::ProcessUsage,
+    process_tracker::{ProcessSignal, ProcessUsage},
     system_resources::SystemResourcesEvent,
     systemd::SystemdEvent,
 };
@@ -16,7 +16,6 @@ pub struct Allowed {
 }
 
 impl Allowed {
-    #[expect(dead_code, reason = "the notifiers will use it")]
     pub fn from_settings() -> Self {
         let settings = get_settings();
         Self {
@@ -61,6 +60,23 @@ pub trait AlertEvent {
         };
         buttons.extend(self.mute_target().map(AlertButton::Mute));
         buttons
+    }
+}
+
+/// The buttons to send the event with, or `None` if it is muted and should not be sent.
+pub fn to_send(event: &impl AlertEvent, allowed: Allowed) -> Option<Vec<AlertButton>> {
+    if event.mute_target().is_some_and(|t| mutes::is_muted(&t)) {
+        return None;
+    }
+    Some(event.buttons(allowed))
+}
+
+/// Lets the process shut down cleanly where the OS can ask it to.
+pub const fn alert_kill_signal() -> ProcessSignal {
+    if cfg!(windows) {
+        ProcessSignal::Kill
+    } else {
+        ProcessSignal::Term
     }
 }
 

@@ -31,6 +31,7 @@ pub enum SlackAction {
     SystemResources(SystemResourcesCallbackAction),
     Systemd(SystemdCallbackAction),
     Docker(DockerCallbackAction),
+    Alert(AlertCallbackAction),
 }
 
 pub fn decode_action(action_id: &str) -> Option<SlackAction> {
@@ -44,6 +45,7 @@ pub fn decode_action(action_id: &str) -> Option<SlackAction> {
         })
         .or_else(|| SystemdCallbackAction::decode(action_id).map(SlackAction::Systemd))
         .or_else(|| DockerCallbackAction::decode(action_id).map(SlackAction::Docker))
+        .or_else(|| AlertCallbackAction::decode(action_id).map(SlackAction::Alert))
 }
 
 pub fn section(text: &str) -> SlackBlock {
@@ -354,7 +356,6 @@ pub fn docker_container_actions(id: &str) -> Vec<SlackBlock> {
 }
 
 /// Slack asks before a kill by itself, so Kill sends the confirmed action.
-#[cfg_attr(not(test), expect(dead_code, reason = "the notifiers will use it"))]
 pub fn alert_actions(buttons: &[AlertButton]) -> Vec<SlackBlock> {
     let elements: Vec<_> = buttons
         .iter()
@@ -393,7 +394,6 @@ pub fn alert_actions(buttons: &[AlertButton]) -> Vec<SlackBlock> {
     actions(&elements)
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "the notifiers will use it"))]
 pub fn unmute_actions(target: &MuteTarget) -> Vec<SlackBlock> {
     actions(&[button(
         "🔔 Unmute",

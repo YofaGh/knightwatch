@@ -662,6 +662,19 @@ async fn top_usage_is_sorted_and_capped() {
 }
 
 #[tokio::test]
+async fn top_usage_by_cpu_leaves_out_idle_processes() {
+    // Until the second refresh every process reads 0%, so the order means nothing.
+    let mut t = top_tracker(10);
+    t.source.live.get_mut(&2).unwrap().cpu = 0.0;
+    t.source.live.get_mut(&3).unwrap().cpu = 0.0;
+    t.poll.resume();
+    t.handle_tick();
+
+    assert_eq!(top_usage(&t, ProcessesSortKey::Cpu, 3).len(), 1);
+    assert_eq!(top_usage(&t, ProcessesSortKey::Memory, 3).len(), 3);
+}
+
+#[tokio::test]
 async fn top_usage_is_empty_while_paused() {
     let mut t = top_tracker(10);
     t.poll.resume();
@@ -1192,6 +1205,34 @@ fn sysinfo_source_sees_and_kills_a_real_child() {
 
     assert!(source.kill(pid));
     assert!(!child.wait().unwrap().success());
+    drop(child);
+    source.refresh_pid(pid);
+    assert_eq!(source.start_time(pid), None, "gone once it exited");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sysinfo_source_lists_a_process_once_however_many_threads_it_has() {
+    let (stop, wait) = std::sync::mpsc::channel::<()>();
+    let thread = std::thread::spawn(move || wait.recv());
+    let mut source = SysinfoSource(System::new());
+
+    source.refresh_usage();
+
+    let threads: Vec<u32> = std::fs::read_dir("/proc/self/task")
+        .unwrap()
+        .map(|t| t.unwrap().file_name().to_str().unwrap().parse().unwrap())
+        .collect();
+    let listed: Vec<u32> = source
+        .usage()
+        .iter()
+        .map(|entry| entry.0)
+        .filter(|pid| threads.contains(pid))
+        .collect();
+    drop(stop);
+    let _ = thread.join();
+    assert!(threads.len() > 1);
+    assert_eq!(listed, [std::process::id()]);
 }
 
 #[test]

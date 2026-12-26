@@ -1,4 +1,8 @@
-use std::sync::Mutex;
+use std::{
+    collections::BTreeMap,
+    hash::{DefaultHasher, Hash, Hasher},
+    sync::Mutex,
+};
 
 use super::mutes::MuteTarget;
 use crate::{
@@ -138,7 +142,7 @@ impl SystemdCallbackAction {
                 }
                 // too long for Telegram: send a reference instead ('#' can't appear in unit names)
                 format!(
-                    "sd_control:#{}:{}",
+                    "sd_control:#{:x}:{}",
                     long_name_ref(unit_name),
                     action.as_str()
                 )
@@ -151,7 +155,7 @@ impl SystemdCallbackAction {
         let (unit_name, action) = s.strip_prefix("sd_control:")?.rsplit_once(':')?;
         let action = ServiceAction::try_from(action).ok()?;
         let unit_name = match unit_name.strip_prefix('#') {
-            Some(n) => long_name(n.parse().ok()?)?,
+            Some(n) => long_name(n)?,
             None => unit_name.to_string(),
         };
         Some(Self::Control { unit_name, action })
@@ -163,28 +167,29 @@ const MAX_CALLBACK_DATA_BYTES: usize = 64;
 
 // shortcut: names too long for callback data live here until restart, so
 // their buttons stop working after one; it only grows with distinct long names
-static LONG_NAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static LONG_NAMES: Mutex<BTreeMap<u64, String>> = Mutex::new(BTreeMap::new());
 
-fn long_name_ref(name: &str) -> usize {
-    let mut names = LONG_NAMES
+/// A hash, not a counter: a counter would give an old button another name after a restart.
+fn long_name_ref(name: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    name.hash(&mut hasher);
+    let id = hasher.finish();
+    LONG_NAMES
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    names.iter().position(|n| n == name).unwrap_or_else(|| {
-        let i = names.len();
-        names.push(name.to_string());
-        i
-    })
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(id, name.to_string());
+    id
 }
 
-fn long_name(n: usize) -> Option<String> {
+fn long_name(reference: &str) -> Option<String> {
+    let id = u64::from_str_radix(reference, 16).ok()?;
     let names = LONG_NAMES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    names.get(n).cloned()
+    names.get(&id).cloned()
 }
 
 /// Buttons on alerts and on the messages that answer them.
-#[cfg_attr(not(test), expect(dead_code, reason = "the alert buttons will use it"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AlertCallbackAction {
     /// `"al_kill:4121:1766570000:ffmpeg"`: ask before killing. The name is only for the
@@ -204,7 +209,6 @@ pub enum AlertCallbackAction {
     Unmute(MuteTarget),
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "the alert buttons will use it"))]
 impl AlertCallbackAction {
     pub fn encode(&self) -> String {
         match self {
@@ -269,7 +273,7 @@ fn encode_mute_target(action: &str, target: &MuteTarget) -> String {
         return data;
     }
     // no mount point, unit or container name starts with '#'
-    format!("{action}:{kind}:#{}", long_name_ref(name))
+    format!("{action}:{kind}:#{:x}", long_name_ref(name))
 }
 
 fn decode_mute_target(s: &str) -> Option<MuteTarget> {
@@ -277,7 +281,7 @@ fn decode_mute_target(s: &str) -> Option<MuteTarget> {
         return MuteTarget::from_parts(s, None);
     };
     let name = match name.strip_prefix('#') {
-        Some(n) => long_name(n.parse().ok()?)?,
+        Some(n) => long_name(n)?,
         None => name.to_string(),
     };
     if name.is_empty() {

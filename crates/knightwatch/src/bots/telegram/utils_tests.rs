@@ -9,10 +9,11 @@
 
 use super::utils::{
     container_health_emoji, container_status_emoji, escape_mdv2, format_docker_tracker_event,
-    format_process_tracker_event, format_system_resources_event, format_systemd_event,
-    health_emoji, unit_state_emoji,
+    format_mute_note, format_process_tracker_event, format_system_resources_event,
+    format_systemd_event, health_emoji, unit_state_emoji,
 };
 use crate::{
+    bots::mutes::{MuteNote, MuteTarget},
     docker_tracker::{ContainerHealth, ContainerStatus, DockerTrackerEvent},
     process_tracker::{ProcessTrackerEvent, ProcessUsage},
     system_resources::{BatteryState, SystemHealth, SystemResourcesEvent},
@@ -609,4 +610,25 @@ fn docker_oom_killed_survives_hostile_names() {
         name: "x`y*z_w\\".to_string(),
     });
     assert_valid_mdv2(&msg);
+}
+
+#[test]
+fn mute_note_text() {
+    let mut note = MuteNote {
+        user: "yousef".into(),
+        target: MuteTarget::Memory,
+        muted: true,
+    };
+    assert_eq!(
+        format_mute_note(&note),
+        "🔕 yousef muted memory alerts for 1h"
+    );
+    note.muted = false;
+    assert_eq!(format_mute_note(&note), "🔔 yousef unmuted memory alerts");
+
+    note.user = "a_b".into();
+    note.target = MuteTarget::Disk("/mnt/data-1.x".into());
+    assert_valid_mdv2(&format_mute_note(&note));
+    note.muted = true;
+    assert_valid_mdv2(&format_mute_note(&note));
 }

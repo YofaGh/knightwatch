@@ -611,3 +611,19 @@ fn bad_alert_actions_are_refused() {
         assert_eq!(AlertCallbackAction::decode(bad), None, "input {bad:?}");
     }
 }
+
+#[test]
+fn a_long_name_reference_from_before_a_restart_is_refused() {
+    // A counter would start again at 0 and hand an old button someone else's name.
+    let long = "stale-reference".repeat(10);
+    let _ = AlertCallbackAction::Mute(MuteTarget::Unit(long)).encode();
+
+    for n in 0..5 {
+        let old = format!("sd_control:#{n}:restart");
+        assert_eq!(SystemdCallbackAction::decode(&old), None, "{old}");
+        assert_eq!(
+            AlertCallbackAction::decode(&format!("al_mute:unit:#{n}")),
+            None
+        );
+    }
+}

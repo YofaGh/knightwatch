@@ -17,11 +17,12 @@ use kw_types::{
 use super::{
     display::SlackDisplay,
     utils::{
-        format_docker_tracker_event, format_process_tracker_event, format_screen_capture_event,
-        format_system_resources_event, format_systemd_event,
+        format_docker_tracker_event, format_mute_note, format_process_tracker_event,
+        format_screen_capture_event, format_system_resources_event, format_systemd_event,
     },
 };
 use crate::{
+    bots::mutes::{MuteNote, MuteTarget},
     docker_tracker::{ContainerHealth, ContainerSnapshot, ContainerStatus, DockerTrackerEvent},
     prelude::DisplayUser,
     process_tracker::{ProcessSnapshot, ProcessTrackerEvent, ProcessUsage},
@@ -844,4 +845,22 @@ fn top_process_names_are_escaped_and_cut() {
     assert_valid_mrkdwn(&cpu_alert("a_b*`<x>"));
     let msg = cpu_alert(&"é".repeat(200));
     assert!(msg.contains(&format!("`{}…`", "é".repeat(39))), "{msg}");
+}
+
+#[test]
+fn mute_note_text() {
+    let mut note = MuteNote {
+        user: "yousef".into(),
+        target: MuteTarget::Memory,
+        muted: true,
+    };
+    assert_eq!(
+        format_mute_note(&note),
+        "🔕 yousef muted memory alerts for 1h"
+    );
+    note.muted = false;
+    assert_eq!(format_mute_note(&note), "🔔 yousef unmuted memory alerts");
+
+    note.target = MuteTarget::Disk("/<a>&b".into());
+    assert_valid_mrkdwn(&format_mute_note(&note));
 }

@@ -198,7 +198,6 @@ pub async fn kill_process(
 ///
 /// Returns `Ok(None)`, signalling nothing, if the process that started at
 /// `start_time` is gone, even when its PID belongs to another process now.
-#[expect(dead_code, reason = "the alerts' Kill button will call this")]
 pub async fn kill_same_process(
     user: DisplayUser,
     pid: u32,
