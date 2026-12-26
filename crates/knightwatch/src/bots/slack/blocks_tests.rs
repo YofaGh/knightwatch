@@ -1,7 +1,7 @@
 use slack_morphism::prelude::*;
 
 use super::blocks::*;
-use crate::bots::actions::Subsystem;
+use crate::bots::{actions::Subsystem, alerts::AlertButton, mutes::MuteTarget};
 
 fn buttons(blocks: &[SlackBlock]) -> Vec<SlackBlockButtonElement> {
     blocks
@@ -172,4 +172,56 @@ fn actions_blocks_have_at_most_25_elements() {
         let SlackBlock::Actions(a) = b else { panic!() };
         assert!(a.elements.len() <= 25);
     }
+}
+
+#[test]
+fn alert_buttons_send_their_actions_and_only_kill_asks_first() {
+    let kill = |pid, name: &str| AlertButton::Kill {
+        pid,
+        start_time: 100,
+        name: name.into(),
+    };
+    let long = "x".repeat(200);
+    let found: Vec<_> = buttons(&alert_actions(&[
+        kill(2210, "node"),
+        kill(2211, "node"),
+        kill(3, &long),
+        AlertButton::RestartUnit("nginx.service".into()),
+        AlertButton::RestartContainer("abc123def456".into()),
+        AlertButton::Mute(MuteTarget::Memory),
+    ]))
+    .iter()
+    .map(|b| (label(b), id(b), b.confirm.is_some()))
+    .collect();
+    let cut = format!("Kill {}… (3)", "x".repeat(24));
+    let expected = [
+        ("Kill node (2210)", "al_killok:2210:100", true),
+        ("Kill node (2211)", "al_killok:2211:100", true),
+        (&cut, "al_killok:3:100", true),
+        ("🔄 Restart", "sd_control:nginx.service:restart", false),
+        ("🔄 Restart", "dc_restart:abc123def456", false),
+        ("🔕 Mute 1h", "al_mute:memory", false),
+    ]
+    .map(|(label, id, confirm)| (label.to_string(), id.to_string(), confirm));
+    assert_eq!(found, expected);
+
+    assert_eq!(alert_actions(&[]), []);
+}
+
+#[test]
+fn the_kill_question_escapes_the_name() {
+    let blocks = alert_actions(&[AlertButton::Kill {
+        pid: 1,
+        start_time: 100,
+        name: "a<!channel>".into(),
+    }]);
+    let confirm = serde_json::to_string(&buttons(&blocks).remove(0).confirm).unwrap();
+    assert!(confirm.contains("&lt;!channel&gt;"), "{confirm}");
+}
+
+#[test]
+fn unmute_button() {
+    let b = buttons(&unmute_actions(&MuteTarget::Unit("nginx.service".into()))).remove(0);
+    assert_eq!(label(&b), "🔔 Unmute");
+    assert_eq!(id(&b), "al_unmute:unit:nginx.service");
 }

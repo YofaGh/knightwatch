@@ -1,15 +1,23 @@
 use slack_morphism::prelude::*;
 
-use super::models::{KwCommand, subsystem_slug};
+use super::{
+    models::{KwCommand, subsystem_slug},
+    utils::escape_mrkdwn,
+};
 use crate::{
-    bots::actions::{
-        DockerCallbackAction, ProcessCallbackAction, Subsystem, SystemResourcesCallbackAction,
-        SystemdCallbackAction,
+    bots::{
+        actions::{
+            AlertCallbackAction, DockerCallbackAction, ProcessCallbackAction, Subsystem,
+            SystemResourcesCallbackAction, SystemdCallbackAction,
+        },
+        alerts::AlertButton,
+        mutes::MuteTarget,
     },
     docker_tracker::DockerSortKey,
     process_tracker::ProcessesSortKey,
     system_resources::{RefreshMask, Thresholds},
     systemd::ServiceAction,
+    utils::cut,
 };
 
 const MAX_BLOCKS: usize = 50;
@@ -39,7 +47,7 @@ pub fn decode_action(action_id: &str) -> Option<SlackAction> {
 }
 
 pub fn section(text: &str) -> SlackBlock {
-    let text = crate::utils::cut(text, MAX_SECTION_CHARS);
+    let text = cut(text, MAX_SECTION_CHARS);
     SlackSectionBlock::new()
         .with_text(SlackBlockText::MarkDown(SlackBlockMarkDownText::new(text)))
         .into()
@@ -343,4 +351,52 @@ pub fn docker_container_actions(id: &str) -> Vec<SlackBlock> {
         ),
         button("▶️ Unpause", &DockerCallbackAction::Unpause { id }.encode()),
     ])
+}
+
+/// Slack asks before a kill by itself, so Kill sends the confirmed action.
+#[cfg_attr(not(test), expect(dead_code, reason = "the notifiers will use it"))]
+pub fn alert_actions(buttons: &[AlertButton]) -> Vec<SlackBlock> {
+    let elements: Vec<_> = buttons
+        .iter()
+        .map(|b| match b {
+            AlertButton::Kill {
+                pid,
+                start_time,
+                name,
+            } => danger(
+                &AlertButton::kill_label(name, *pid),
+                &AlertCallbackAction::KillConfirmed {
+                    pid: *pid,
+                    start_time: *start_time,
+                }
+                .encode(),
+                &format!("Kill `{}` ({pid}).", escape_mrkdwn(&cut(name, 40))),
+            ),
+            AlertButton::RestartUnit(unit_name) => button(
+                "🔄 Restart",
+                &SystemdCallbackAction::Control {
+                    unit_name: unit_name.clone(),
+                    action: ServiceAction::Restart,
+                }
+                .encode(),
+            ),
+            AlertButton::RestartContainer(id) => button(
+                "🔄 Restart",
+                &DockerCallbackAction::Restart { id: id.clone() }.encode(),
+            ),
+            AlertButton::Mute(target) => button(
+                "🔕 Mute 1h",
+                &AlertCallbackAction::Mute(target.clone()).encode(),
+            ),
+        })
+        .collect();
+    actions(&elements)
+}
+
+#[cfg_attr(not(test), expect(dead_code, reason = "the notifiers will use it"))]
+pub fn unmute_actions(target: &MuteTarget) -> Vec<SlackBlock> {
+    actions(&[button(
+        "🔔 Unmute",
+        &AlertCallbackAction::Unmute(target.clone()).encode(),
+    )])
 }
