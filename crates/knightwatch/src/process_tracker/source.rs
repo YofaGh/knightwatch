@@ -102,6 +102,8 @@ impl ProcessSource for SysinfoSource {
     fn kill_with(&self, pid: u32, signal: Signal) -> Option<bool> {
         self.0
             .process(Pid::from_u32(pid))
+            // `refresh_pid` keeps the entry of a process that has exited
+            .filter(|p| p.exists())
             .map(|p| p.kill_with(signal).unwrap_or(false))
     }
 }

@@ -180,18 +180,9 @@ pub async fn kill_process(
     pid: u32,
     signal: kw_types::process::ProcessSignal,
 ) -> Result<bool> {
-    let tx_ref =
-        get_process_tracker_command_sender().ok_or_else(Error::process_commands_disabled)?;
-    let (tx, rx) = oneshot::channel();
-    let _ = tx_ref
-        .send(ProcessTrackerCommand::KillProcess {
-            user,
-            pid,
-            signal,
-            response: tx,
-        })
-        .await;
-    rx.await.map_err(|err| Error::channel_closed(&err))?
+    send_kill(user, pid, None, signal)
+        .await?
+        .ok_or_else(|| Error::ProcessTracker(format!("Process {pid} not found")))
 }
 
 /// `kill_process` for a PID seen a while ago, such as in an alert.
@@ -204,11 +195,20 @@ pub async fn kill_same_process(
     start_time: u64,
     signal: kw_types::process::ProcessSignal,
 ) -> Result<Option<bool>> {
+    send_kill(user, pid, Some(start_time), signal).await
+}
+
+async fn send_kill(
+    user: DisplayUser,
+    pid: u32,
+    start_time: Option<u64>,
+    signal: kw_types::process::ProcessSignal,
+) -> Result<Option<bool>> {
     let tx_ref =
         get_process_tracker_command_sender().ok_or_else(Error::process_commands_disabled)?;
     let (tx, rx) = oneshot::channel();
     let _ = tx_ref
-        .send(ProcessTrackerCommand::KillSameProcess {
+        .send(ProcessTrackerCommand::KillProcess {
             user,
             pid,
             start_time,

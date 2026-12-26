@@ -688,10 +688,11 @@ async fn top_usage_is_empty_while_paused() {
 // kill commands
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn kill(t: &mut ProcessTracker<Fake>, pid: u32) -> Result<bool> {
+fn kill(t: &mut ProcessTracker<Fake>, pid: u32) -> Result<Option<bool>> {
     t.run(|response| ProcessTrackerCommand::KillProcess {
         user: user(),
         pid,
+        start_time: None,
         signal: ProcessSignal::Kill,
         response,
     })
@@ -712,7 +713,7 @@ fn killing_a_process_reports_it() {
     let mut rx = t.channels.event_tx.subscribe();
     t.spawn(5, None); // Not ticked yet: the command must refresh it itself.
 
-    assert!(kill(&mut t, 5).unwrap());
+    assert_eq!(kill(&mut t, 5).unwrap(), Some(true));
 
     assert_eq!(*t.source.kills.borrow(), [5]);
     assert_eq!(
@@ -722,10 +723,10 @@ fn killing_a_process_reports_it() {
 }
 
 fn kill_same(t: &mut ProcessTracker<Fake>, pid: u32, start_time: u64) -> Result<Option<bool>> {
-    t.run(|response| ProcessTrackerCommand::KillSameProcess {
+    t.run(|response| ProcessTrackerCommand::KillProcess {
         user: user(),
         pid,
-        start_time,
+        start_time: Some(start_time),
         signal: ProcessSignal::Kill,
         response,
     })
@@ -765,22 +766,21 @@ fn killing_a_reused_pid_signals_nothing() {
 }
 
 #[test]
-fn killing_a_missing_process_is_an_error() {
+fn killing_a_missing_process_finds_nothing() {
     let mut t = tracker(&[]);
     let mut rx = t.channels.event_tx.subscribe();
 
-    let err = kill(&mut t, 5).unwrap_err();
+    assert_eq!(kill(&mut t, 5).unwrap(), None);
 
-    assert!(err.to_string().contains("Process 5 not found"), "{err}");
     assert_eq!(drain(&mut rx), ["command kill_process false true"]);
 }
 
 #[test]
-fn killing_a_process_that_exited_since_the_last_tick_is_an_error() {
+fn killing_a_process_that_exited_since_the_last_tick_finds_nothing() {
     let (mut t, _rx) = running_root();
     t.exit(1);
 
-    assert!(kill(&mut t, 1).is_err());
+    assert_eq!(kill(&mut t, 1).unwrap(), None);
 }
 
 #[test]
@@ -791,7 +791,7 @@ fn a_refused_kill_is_ok_false_but_the_command_event_says_success() {
     t.spawn(5, None);
     t.source.refuse_kill.insert(5);
 
-    assert!(!kill(&mut t, 5).unwrap());
+    assert_eq!(kill(&mut t, 5).unwrap(), Some(false));
 
     assert_eq!(
         drain(&mut rx),
@@ -809,6 +809,7 @@ fn an_unsupported_signal_is_an_error_and_kills_nothing() {
     let result = t.run(|response| ProcessTrackerCommand::KillProcess {
         user: user(),
         pid: 5,
+        start_time: None,
         signal: ProcessSignal::Term,
         response,
     });
@@ -1208,6 +1209,11 @@ fn sysinfo_source_sees_and_kills_a_real_child() {
     drop(child);
     source.refresh_pid(pid);
     assert_eq!(source.start_time(pid), None, "gone once it exited");
+    assert_eq!(
+        source.kill_with(pid, Signal::Kill),
+        None,
+        "nothing to signal"
+    );
 }
 
 #[cfg(target_os = "linux")]

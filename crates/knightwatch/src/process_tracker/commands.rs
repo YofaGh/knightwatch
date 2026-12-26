@@ -54,21 +54,14 @@ pub enum ProcessTrackerQuery {
 
 #[derive(Debug)]
 pub enum ProcessTrackerCommand {
-    /// Send an arbitrary signal to a single process.
-    /// Responds with `Ok(true)` on success, `Ok(false)` if the signal was
-    /// delivered but the OS reported failure, or `Err` if the PID was not found.
+    /// Send an arbitrary signal to a single process, and with a `start_time` only to
+    /// the one that started then, as its PID may belong to another by now.
+    /// Responds with `Ok(Some(true))` on success, `Ok(Some(false))` if the OS
+    /// reported failure, or `Ok(None)` if there is no such process.
     KillProcess {
         user: DisplayUser,
         pid: u32,
-        signal: ProcessSignal,
-        response: oneshot::Sender<Result<bool>>,
-    },
-    /// `KillProcess`, but only if the PID still belongs to the process that started
-    /// at `start_time`. Responds with `Ok(None)` if it does not.
-    KillSameProcess {
-        user: DisplayUser,
-        pid: u32,
-        start_time: u64,
+        start_time: Option<u64>,
         signal: ProcessSignal,
         response: oneshot::Sender<Result<Option<bool>>>,
     },

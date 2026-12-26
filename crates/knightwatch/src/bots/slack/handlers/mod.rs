@@ -8,6 +8,8 @@ mod system_resources;
 mod systemd;
 
 #[cfg(test)]
+pub use alert::handle_alert_action;
+#[cfg(test)]
 pub use auth::auth_reply;
 
 use slack_morphism::{errors::SlackClientError, prelude::*};

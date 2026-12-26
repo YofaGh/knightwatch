@@ -208,35 +208,6 @@ impl<S: ProcessSource> ProcessTracker<S> {
             ProcessTrackerCommand::KillProcess {
                 user,
                 pid,
-                signal,
-                response,
-            } => {
-                let action = ProcessCommandAction::KillProcess { pid, signal };
-
-                let Some(sysinfo_signal) = signal.sysinfo_signal() else {
-                    let result = Err(Error::unsupported_signal(signal));
-                    self.emit_command_event(user, action, &result);
-                    let _ = response.send(result);
-                    return;
-                };
-
-                self.source.refresh_pid(pid);
-                let result = self.source.kill_with(pid, sysinfo_signal).map_or_else(
-                    || Err(Error::ProcessTracker(format!("Process {pid} not found"))),
-                    |success| {
-                        self.emit_event(ProcessTrackerEvent::ProcessKilled { pid, success });
-                        Ok(success)
-                    },
-                );
-                self.emit_command_event(user, action, &result);
-                let _ = response.send(result);
-            }
-            // ----------------------------------------------------------------
-            // The same, unless the PID now belongs to another process.
-            // ----------------------------------------------------------------
-            ProcessTrackerCommand::KillSameProcess {
-                user,
-                pid,
                 start_time,
                 signal,
                 response,
@@ -251,13 +222,13 @@ impl<S: ProcessSource> ProcessTracker<S> {
                 };
 
                 self.source.refresh_pid(pid);
-                let sent = if self.source.start_time(pid) == Some(start_time) {
+                let sent = if start_time.is_none_or(|t| self.source.start_time(pid) == Some(t)) {
                     self.source.kill_with(pid, sysinfo_signal)
                 } else {
                     None
                 };
                 let result = sent.map_or_else(
-                    || Err(Error::ProcessTracker(format!("Process {pid} is gone"))),
+                    || Err(Error::ProcessTracker(format!("Process {pid} not found"))),
                     |success| {
                         self.emit_event(ProcessTrackerEvent::ProcessKilled { pid, success });
                         Ok(success)
