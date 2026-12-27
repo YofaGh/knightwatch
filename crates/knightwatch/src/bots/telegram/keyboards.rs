@@ -5,6 +5,7 @@ use super::models::{
     SystemdCallbackAction,
 };
 use crate::{
+    bots::{actions::AlertCallbackAction, alerts::AlertButton, mutes::MuteTarget},
     system_resources::{RefreshMask, Thresholds},
     systemd::ServiceAction,
 };
@@ -262,4 +263,65 @@ pub fn docker_container_keyboard(id: &str) -> InlineKeyboardMarkup {
             ),
         ],
     ])
+}
+
+/// One Kill per row, as their labels are long, then the rest on one row.
+/// `None` when there are no buttons.
+pub fn alert_keyboard(buttons: &[AlertButton]) -> Option<InlineKeyboardMarkup> {
+    let mut rows = Vec::new();
+    let mut last = Vec::new();
+    for button in buttons {
+        match button {
+            AlertButton::Kill {
+                pid,
+                start_time,
+                name,
+            } => rows.push(vec![InlineKeyboardButton::callback(
+                AlertButton::kill_label(name, *pid),
+                AlertCallbackAction::Kill {
+                    pid: *pid,
+                    start_time: *start_time,
+                    name: name.clone(),
+                }
+                .encode(),
+            )]),
+            AlertButton::RestartUnit(unit_name) => last.push(InlineKeyboardButton::callback(
+                "🔄 Restart",
+                SystemdCallbackAction::Control {
+                    unit_name: unit_name.clone(),
+                    action: ServiceAction::Restart,
+                }
+                .encode(),
+            )),
+            AlertButton::RestartContainer(id) => last.push(InlineKeyboardButton::callback(
+                "🔄 Restart",
+                DockerCallbackAction::Restart { id: id.clone() }.encode(),
+            )),
+            AlertButton::Mute(target) => last.push(InlineKeyboardButton::callback(
+                "🔕 Mute 1h",
+                AlertCallbackAction::Mute(target.clone()).encode(),
+            )),
+        }
+    }
+    if !last.is_empty() {
+        rows.push(last);
+    }
+    (!rows.is_empty()).then(|| InlineKeyboardMarkup::new(rows))
+}
+
+pub fn kill_confirm_keyboard(pid: u32, start_time: u64) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new([[
+        InlineKeyboardButton::callback(
+            "Yes, kill it",
+            AlertCallbackAction::KillConfirmed { pid, start_time }.encode(),
+        ),
+        InlineKeyboardButton::callback("Cancel", AlertCallbackAction::Cancel.encode()),
+    ]])
+}
+
+pub fn unmute_keyboard(target: &MuteTarget) -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new([[InlineKeyboardButton::callback(
+        "🔔 Unmute",
+        AlertCallbackAction::Unmute(target.clone()).encode(),
+    )]])
 }

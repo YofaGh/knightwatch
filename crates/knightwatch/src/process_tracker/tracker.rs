@@ -15,7 +15,7 @@ use super::{
         ProcessCommandAction, ProcessTrackerChannels, ProcessTrackerCommand, ProcessTrackerQuery,
     },
     event::ProcessTrackerEvent,
-    process::RootProcess,
+    process::{ProcessUsage, RootProcess},
     source::{ProcessSource, SysinfoSource},
 };
 use crate::prelude::*;
@@ -146,27 +146,58 @@ impl<S: ProcessSource> ProcessTracker<S> {
                 limit,
                 response,
             } => {
-                let limit = if limit == 0 || limit > self.limit_processes {
-                    self.limit_processes
+                let _ = response.send(self.top_processes(by, limit).cloned().collect());
+            }
+            ProcessTrackerQuery::GetTopUsage {
+                by,
+                limit,
+                response,
+            } => {
+                let result = if self.poll.is_paused() {
+                    Vec::new()
                 } else {
-                    limit
+                    self.top_processes(by, limit)
+                        // every process reads 0% until the second tick
+                        .filter(|p| !matches!(by, ProcessesSortKey::Cpu) || p.cpu_usage > 0.0)
+                        .filter_map(|p| {
+                            Some(ProcessUsage {
+                                pid: p.pid,
+                                name: p.name.clone(),
+                                cpu_usage: p.cpu_usage,
+                                memory_bytes: p.memory_bytes,
+                                start_time: self.source.start_time(p.pid)?,
+                            })
+                        })
+                        .collect()
                 };
-                let pids: &[u32] = match by {
-                    ProcessesSortKey::Memory => &self.state.last_top_by_memory,
-                    ProcessesSortKey::Cpu => &self.state.last_top_by_cpu,
-                    ProcessesSortKey::Disk => &self.state.last_top_by_disk,
-                };
-                let result = pids
-                    .iter()
-                    .take(limit)
-                    .filter_map(|pid| self.state.process_cache.get(pid).cloned())
-                    .collect();
                 let _ = response.send(result);
             }
             ProcessTrackerQuery::PollStatus { response } => {
                 let _ = response.send(Some((&self.poll).into()));
             }
         }
+    }
+
+    /// The last tick's top list. A `limit` of 0, or above the configured one, means the
+    /// configured one.
+    fn top_processes(
+        &self,
+        by: ProcessesSortKey,
+        limit: usize,
+    ) -> impl Iterator<Item = &ProcessSnapshot> {
+        let limit = if limit == 0 || limit > self.limit_processes {
+            self.limit_processes
+        } else {
+            limit
+        };
+        let pids = match by {
+            ProcessesSortKey::Memory => &self.state.last_top_by_memory,
+            ProcessesSortKey::Cpu => &self.state.last_top_by_cpu,
+            ProcessesSortKey::Disk => &self.state.last_top_by_disk,
+        };
+        pids.iter()
+            .take(limit)
+            .filter_map(|pid| self.state.process_cache.get(pid))
     }
 
     fn handle_command(&mut self, command: ProcessTrackerCommand) {
@@ -177,6 +208,7 @@ impl<S: ProcessSource> ProcessTracker<S> {
             ProcessTrackerCommand::KillProcess {
                 user,
                 pid,
+                start_time,
                 signal,
                 response,
             } => {
@@ -190,7 +222,12 @@ impl<S: ProcessSource> ProcessTracker<S> {
                 };
 
                 self.source.refresh_pid(pid);
-                let result = self.source.kill_with(pid, sysinfo_signal).map_or_else(
+                let sent = if start_time.is_none_or(|t| self.source.start_time(pid) == Some(t)) {
+                    self.source.kill_with(pid, sysinfo_signal)
+                } else {
+                    None
+                };
+                let result = sent.map_or_else(
                     || Err(Error::ProcessTracker(format!("Process {pid} not found"))),
                     |success| {
                         self.emit_event(ProcessTrackerEvent::ProcessKilled { pid, success });
@@ -198,7 +235,7 @@ impl<S: ProcessSource> ProcessTracker<S> {
                     },
                 );
                 self.emit_command_event(user, action, &result);
-                let _ = response.send(result);
+                let _ = response.send(Ok(sent));
             }
             // ----------------------------------------------------------------
             // Kill a root process and its entire descendant subtree.

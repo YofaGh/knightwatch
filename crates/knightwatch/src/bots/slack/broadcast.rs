@@ -3,14 +3,22 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    handlers::{dm_channel, reply},
+    blocks::{alert_actions, section, unmute_actions},
+    handlers::{dm_channel, reply_blocks},
     models::SlackState,
     utils::{
-        format_docker_tracker_event, format_process_tracker_event, format_screen_capture_event,
-        format_system_resources_event, format_systemd_event,
+        format_docker_tracker_event, format_mute_note, format_process_tracker_event,
+        format_screen_capture_event, format_system_resources_event, format_systemd_event,
     },
 };
-use crate::{prelude::*, utils::recv_or_pending};
+use crate::{
+    bots::{
+        alerts::{Allowed, to_send},
+        mutes,
+    },
+    prelude::*,
+    utils::recv_or_pending,
+};
 
 pub async fn event_notifier(
     client: Arc<SlackHyperClient>,
@@ -32,6 +40,8 @@ pub async fn event_notifier(
     ) {
         return;
     }
+    let mut mute_notes = Some(mutes::subscribe_notes());
+    let allowed = Allowed::from_settings();
     loop {
         let message = tokio::select! {
             () = cancel.cancelled() => {
@@ -39,23 +49,34 @@ pub async fn event_notifier(
                 return;
             }
             event = recv_or_pending(&mut screen_capture_rx, "slack: screen capture") => {
-                Some(format_screen_capture_event(&event))
+                Some((format_screen_capture_event(&event), Vec::new()))
             }
             event = recv_or_pending(&mut process_tracker_rx, "slack: process tracker") => {
-                Some(format_process_tracker_event(&event))
+                Some((format_process_tracker_event(&event), Vec::new()))
             }
             event = recv_or_pending(&mut system_resources_rx, "slack: system resources") => {
                 format_system_resources_event(&event)
+                    .zip(to_send(&event, allowed).map(|b| alert_actions(&b)))
             }
             event = recv_or_pending(&mut systemd_rx, "slack: systemd") => {
                 format_systemd_event(&event)
+                    .zip(to_send(&event, allowed).map(|b| alert_actions(&b)))
             }
             event = recv_or_pending(&mut docker_tracker_rx, "slack: docker tracker") => {
-                Some(format_docker_tracker_event(&event))
+                to_send(&event, allowed)
+                    .map(|b| (format_docker_tracker_event(&event), alert_actions(&b)))
+            }
+            note = recv_or_pending(&mut mute_notes, "slack: mutes") => {
+                let buttons = if note.muted {
+                    unmute_actions(&note.target)
+                } else {
+                    Vec::new()
+                };
+                Some((format_mute_note(&note), buttons))
             }
         };
-        if let Some(message) = message {
-            broadcast(&client, &token, &state, &message).await;
+        if let Some((message, buttons)) = message {
+            broadcast(&client, &token, &state, &message, buttons).await;
         }
     }
 }
@@ -71,7 +92,11 @@ async fn broadcast(
     token: &SlackApiToken,
     state: &SlackState,
     message: &str,
+    buttons: Vec<SlackBlock>,
 ) {
+    let mut blocks = vec![section(message)];
+    blocks.extend(buttons);
+    let content = reply_blocks(message, blocks);
     for user in state.recipients() {
         let result = async {
             let channel = dm_channel(client, token, state, &user).await?;
@@ -79,7 +104,7 @@ async fn broadcast(
                 .open_session(token)
                 .chat_post_message(&SlackApiChatPostMessageRequest::new(
                     channel,
-                    reply(message),
+                    content.clone(),
                 ))
                 .await
         }

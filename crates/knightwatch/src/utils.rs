@@ -137,6 +137,16 @@ const fn info_from(s: &crate::config::Settings, pid: Vec<u32>) -> Info {
     }
 }
 
+/// `s` cut to at most `max` characters, the last one a `…` if anything was cut.
+pub fn cut(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(max.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}
+
 #[cfg(test)]
 #[path = "utils_tests.rs"]
 mod utils_tests;

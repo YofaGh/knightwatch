@@ -2,11 +2,13 @@ use std::fmt::Write;
 
 use super::display::SlackDisplay;
 use crate::{
+    bots::mutes::MuteNote,
     docker_tracker::{ContainerHealth, ContainerStatus, DockerTrackerEvent},
-    process_tracker::ProcessTrackerEvent,
+    process_tracker::{ProcessTrackerEvent, ProcessUsage},
     screen_capture::ScreenCaptureEvent,
     system_resources::{BatteryState, SystemHealth, SystemResourcesEvent},
     systemd::{SystemdEvent, UnitActiveState},
+    utils::cut,
 };
 
 pub fn format_screen_capture_event(event: &ScreenCaptureEvent) -> String {
@@ -125,6 +127,28 @@ pub fn format_process_tracker_event(event: &ProcessTrackerEvent) -> String {
     }
 }
 
+/// The list a CPU or memory alert ends with; nothing when it is empty.
+fn top_processes(
+    note: &str,
+    list: &[ProcessUsage],
+    value: impl Fn(&ProcessUsage) -> String,
+) -> String {
+    if list.is_empty() {
+        return String::new();
+    }
+    let mut out = format!("\n\n*Top processes*{note}");
+    for (n, p) in (1_usize..).zip(list) {
+        let _ = write!(
+            out,
+            "\n{n}. `{}` ({})  `{}`",
+            escape_mrkdwn(&cut(&p.name, 40)),
+            p.pid,
+            escape_mrkdwn(&value(p)),
+        );
+    }
+    out
+}
+
 pub fn format_system_resources_event(event: &SystemResourcesEvent) -> Option<String> {
     match event {
         SystemResourcesEvent::InitialSnapshot { snapshot } => {
@@ -135,18 +159,25 @@ pub fn format_system_resources_event(event: &SystemResourcesEvent) -> Option<Str
         SystemResourcesEvent::CpuThresholdExceeded {
             usage_percent,
             threshold,
+            top_processes: list,
         } => Some(format!(
             "⚠️ *CPU Threshold Exceeded*\n\
                  ├ Usage: `{usage_percent:.1}%`\n\
-                 └ Threshold: `{threshold:.1}%`"
+                 └ Threshold: `{threshold:.1}%`{}",
+            top_processes(" (100% = one core)", list, |p| format!(
+                "{:.1}%",
+                p.cpu_usage
+            )),
         )),
         SystemResourcesEvent::MemoryThresholdExceeded {
             used_percent,
             threshold,
+            top_processes: list,
         } => Some(format!(
             "⚠️ *Memory Threshold Exceeded*\n\
                  ├ Usage: `{used_percent:.1}%`\n\
-                 └ Threshold: `{threshold:.1}%`"
+                 └ Threshold: `{threshold:.1}%`{}",
+            top_processes("", list, |p| kw_utils::format_bytes(p.memory_bytes)),
         )),
         SystemResourcesEvent::DiskThresholdExceeded {
             mount_point,
@@ -263,6 +294,16 @@ pub fn format_systemd_event(event: &SystemdEvent) -> Option<String> {
                 ))
             }
         }
+    }
+}
+
+pub fn format_mute_note(note: &MuteNote) -> String {
+    let user = escape_mrkdwn(&note.user);
+    let target = escape_mrkdwn(&note.target.to_string());
+    if note.muted {
+        format!("🔕 {user} muted {target} alerts for 1h")
+    } else {
+        format!("🔔 {user} unmuted {target} alerts")
     }
 }
 

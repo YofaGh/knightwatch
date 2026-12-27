@@ -92,6 +92,7 @@
 # system_resources = false
 
 # Track the processes using the most CPU and memory.
+# CPU and memory alerts list the top ones when this is on.
 # Flag: --top-processes. Default: false
 # top_processes = false
 

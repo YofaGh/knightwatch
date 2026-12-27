@@ -209,10 +209,20 @@ fn tracker() -> SystemResources<Fake> {
         thresholds: Thresholds::default(),
         first_tick: true,
         refresh_mask: RefreshMask::default(),
+        top_lookup: |_| Box::pin(std::future::ready(Vec::new())),
     }
 }
 
 impl SystemResources<Fake> {
+    /// `handle_tick` for the sync tests.
+    fn tick_now(&mut self) {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+            .block_on(self.handle_tick());
+    }
+
     fn ask<T>(&self, make: impl FnOnce(oneshot::Sender<T>) -> SystemResourcesQuery) -> T {
         let (response, mut rx) = oneshot::channel();
         self.handle_query(make(response));
@@ -261,10 +271,12 @@ fn drain(rx: &mut broadcast::Receiver<SystemResourcesEvent>) -> Vec<String> {
             SystemResourcesEvent::CpuThresholdExceeded {
                 usage_percent,
                 threshold,
+                ..
             } => format!("cpu {usage_percent}/{threshold}"),
             SystemResourcesEvent::MemoryThresholdExceeded {
                 used_percent,
                 threshold,
+                ..
             } => format!("memory {used_percent}/{threshold}"),
             SystemResourcesEvent::DiskThresholdExceeded {
                 mount_point,
@@ -291,7 +303,7 @@ fn tick(
     t: &mut SystemResources<Fake>,
     rx: &mut broadcast::Receiver<SystemResourcesEvent>,
 ) -> Vec<String> {
-    t.handle_tick();
+    t.tick_now();
     let mut events = drain(rx);
     assert_eq!(events.pop().as_deref(), Some("tick"));
     events
@@ -303,9 +315,38 @@ fn running() -> (
     broadcast::Receiver<SystemResourcesEvent>,
 ) {
     let mut t = tracker();
-    t.handle_tick();
+    t.tick_now();
     let rx = t.channels.event_tx.subscribe();
     (t, rx)
+}
+
+fn usage(name: &str) -> ProcessUsage {
+    ProcessUsage {
+        pid: 7,
+        name: name.into(),
+        cpu_usage: 50.0,
+        memory_bytes: 1024,
+        start_time: 100,
+    }
+}
+
+/// The process names each alert carries, by alert.
+fn alert_processes(rx: &mut broadcast::Receiver<SystemResourcesEvent>) -> Vec<String> {
+    let mut out = Vec::new();
+    while let Ok(event) = rx.try_recv() {
+        let (alert, list) = match event {
+            SystemResourcesEvent::CpuThresholdExceeded { top_processes, .. } => {
+                ("cpu", top_processes)
+            }
+            SystemResourcesEvent::MemoryThresholdExceeded { top_processes, .. } => {
+                ("memory", top_processes)
+            }
+            _ => continue,
+        };
+        let names: Vec<_> = list.into_iter().map(|p| p.name).collect();
+        out.push(format!("{alert}: {}", names.join(" ")));
+    }
+    out
 }
 
 /// As if the alarm last fired longer ago than the repeat cooldown.
@@ -323,8 +364,8 @@ fn the_first_tick_is_the_initial_snapshot_and_later_ones_are_ticks() {
     let mut t = tracker();
     let mut rx = t.channels.event_tx.subscribe();
 
-    t.handle_tick();
-    t.handle_tick();
+    t.tick_now();
+    t.tick_now();
 
     assert_eq!(drain(&mut rx), ["initial", "tick"]);
 }
@@ -335,9 +376,47 @@ fn alarms_fire_before_the_snapshot_event_of_the_same_tick() {
     let mut rx = t.channels.event_tx.subscribe();
     t.source.live.cpu = 95.0;
 
-    t.handle_tick();
+    t.tick_now();
 
     assert_eq!(drain(&mut rx), ["cpu 95/90", "initial"]);
+}
+
+#[test]
+fn cpu_and_memory_alerts_list_their_own_top_processes() {
+    let (mut t, mut rx) = running();
+    t.top_lookup = |by| Box::pin(std::future::ready(vec![usage(&by.to_string())]));
+    t.source.live.cpu = 95.0;
+    t.source.live.memory = 95.0;
+
+    t.tick_now();
+
+    let expected = [
+        format!("cpu: {}", ProcessesSortKey::Cpu),
+        format!("memory: {}", ProcessesSortKey::Memory),
+    ];
+    assert_eq!(alert_processes(&mut rx), expected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_lookup_does_not_hold_the_alert() {
+    let mut t = tracker();
+    let mut rx = t.channels.event_tx.subscribe();
+    t.top_lookup = |_| Box::pin(std::future::pending());
+    t.source.live.cpu = 95.0;
+    let start = tokio::time::Instant::now();
+
+    t.handle_tick().await;
+
+    assert_eq!(start.elapsed().as_secs(), 1);
+    assert_eq!(alert_processes(&mut rx), ["cpu: "]);
+}
+
+#[test]
+fn there_is_no_lookup_without_an_alert() {
+    let (mut t, mut rx) = running();
+    t.top_lookup = |_| panic!("looked up without an alert");
+
+    assert!(tick(&mut t, &mut rx).is_empty());
 }
 
 #[test]
@@ -345,7 +424,7 @@ fn the_snapshot_carries_the_readings_and_the_derived_health() {
     let mut t = tracker();
     t.source.live.memory = 96.0;
 
-    t.handle_tick();
+    t.tick_now();
 
     let snapshot = t.snapshot();
     assert_eq!(snapshot.cpu.usage_percent, 10.0);
@@ -667,7 +746,7 @@ fn tick_with_changes(mask: RefreshMask) -> SystemSnapshot {
         networks: vec!["wlan0".into()],
         temperatures: vec!["gpu".into()],
     };
-    t.handle_tick();
+    t.tick_now();
     t.snapshot()
 }
 
@@ -718,7 +797,7 @@ fn masking_gpus_stops_reading_them() {
     t.refresh_mask = nothing();
     let reads = t.source.gpu_reads.get();
 
-    t.handle_tick();
+    t.tick_now();
 
     assert_eq!(t.source.gpu_reads.get(), reads);
 }
@@ -777,7 +856,7 @@ fn queries_after_a_tick_report_its_readings() {
     let mut t = tracker();
     t.source.live.cpu = 42.0;
     t.source.battery = Some((BatteryState::Full, 100.0));
-    t.handle_tick();
+    t.tick_now();
     t.source.live.cpu = 43.0; // not refreshed yet
 
     let cpu = t.ask(|response| SystemResourcesQuery::Cpu { response });
@@ -938,6 +1017,7 @@ fn events_convert_to_their_public_names_and_data() {
             SystemResourcesEvent::CpuThresholdExceeded {
                 usage_percent: 95.0,
                 threshold: 90.0,
+                top_processes: vec![],
             },
             "resources.cpu_threshold_exceeded",
             serde_json::json!({ "usage_percent": 95.0, "threshold": 90.0 }),
@@ -947,6 +1027,7 @@ fn events_convert_to_their_public_names_and_data() {
             SystemResourcesEvent::MemoryThresholdExceeded {
                 used_percent: 95.0,
                 threshold: 90.0,
+                top_processes: vec![],
             },
             "resources.memory_threshold_exceeded",
             serde_json::json!({ "usage_percent": 95.0, "threshold": 90.0 }),
@@ -985,9 +1066,41 @@ fn events_convert_to_their_public_names_and_data() {
 }
 
 #[test]
+fn the_payload_has_only_the_slim_fields() {
+    let top_processes = vec![usage("ffmpeg")];
+    for event in [
+        SystemResourcesEvent::CpuThresholdExceeded {
+            usage_percent: 95.0,
+            threshold: 90.0,
+            top_processes: top_processes.clone(),
+        },
+        SystemResourcesEvent::MemoryThresholdExceeded {
+            used_percent: 95.0,
+            threshold: 90.0,
+            top_processes,
+        },
+    ] {
+        assert_eq!(
+            EventPayload::from(&event).data,
+            serde_json::json!({
+                "usage_percent": 95.0,
+                "threshold": 90.0,
+                "top_processes": [{
+                    "pid": 7,
+                    "name": "ffmpeg",
+                    "cpu_usage": 50.0,
+                    "memory_bytes": 1024,
+                    "start_time": 100,
+                }],
+            })
+        );
+    }
+}
+
+#[test]
 fn snapshot_events_carry_the_snapshot() {
     let mut t = tracker();
-    t.handle_tick();
+    t.tick_now();
     let snapshot = t.snapshot();
 
     let initial = EventPayload::from(&SystemResourcesEvent::InitialSnapshot {

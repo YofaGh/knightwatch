@@ -1,8 +1,18 @@
-use teloxide::prelude::*;
+use teloxide::{prelude::*, types::InlineKeyboardMarkup};
 use tokio::sync::mpsc;
 
-use super::models::{AuthState, State};
-use crate::{prelude::*, utils::recv_or_pending};
+use super::{
+    keyboards::{alert_keyboard, unmute_keyboard},
+    models::{AuthState, State},
+};
+use crate::{
+    bots::{
+        alerts::{Allowed, to_send},
+        mutes,
+    },
+    prelude::*,
+    utils::recv_or_pending,
+};
 
 pub async fn event_notifier(
     bot: Bot,
@@ -24,6 +34,8 @@ pub async fn event_notifier(
     ) {
         return;
     }
+    let mut mute_notes = Some(mutes::subscribe_notes());
+    let allowed = Allowed::from_settings();
     loop {
         tokio::select! {
             () = cancel_token.cancelled() => {
@@ -36,43 +48,61 @@ pub async fn event_notifier(
             }
             event = recv_or_pending(&mut screen_capture_rx, "telegram: screen capture") => {
                 let message = super::utils::format_screen_capture_event(&event);
-                broadcast_message(&bot, &state, &message).await;
+                broadcast_message(&bot, &state, &message, None).await;
             }
             event = recv_or_pending(&mut process_tracker_rx, "telegram: process tracker") => {
                 let message = super::utils::format_process_tracker_event(&event);
-                broadcast_message(&bot, &state, &message).await;
+                broadcast_message(&bot, &state, &message, None).await;
             }
             event = recv_or_pending(&mut system_resources_rx, "telegram: system resources") => {
                 let message = super::utils::format_system_resources_event(&event);
-                if let Some(msg) = message {
-                    broadcast_message(&bot, &state, &msg).await;
+                if let Some(msg) = message
+                    && let Some(buttons) = to_send(&event, allowed)
+                {
+                    broadcast_message(&bot, &state, &msg, alert_keyboard(&buttons)).await;
                 }
             }
             event = recv_or_pending(&mut systemd_rx, "telegram: systemd") => {
                 let message = super::utils::format_systemd_event(&event);
-                if let Some(msg) = message {
-                    broadcast_message(&bot, &state, &msg).await;
+                if let Some(msg) = message
+                    && let Some(buttons) = to_send(&event, allowed)
+                {
+                    broadcast_message(&bot, &state, &msg, alert_keyboard(&buttons)).await;
                 }
             }
             event = recv_or_pending(&mut docker_tracker_rx, "telegram: docker tracker") => {
-                let message = super::utils::format_docker_tracker_event(&event);
-                broadcast_message(&bot, &state, &message).await;
+                if let Some(buttons) = to_send(&event, allowed) {
+                    let message = super::utils::format_docker_tracker_event(&event);
+                    broadcast_message(&bot, &state, &message, alert_keyboard(&buttons)).await;
+                }
+            }
+            note = recv_or_pending(&mut mute_notes, "telegram: mutes") => {
+                let message = super::utils::format_mute_note(&note);
+                let button = note.muted.then(|| unmute_keyboard(&note.target));
+                broadcast_message(&bot, &state, &message, button).await;
             }
         }
     }
 }
 
-async fn broadcast_message(bot: &Bot, state: &State, message: &str) {
+async fn broadcast_message(
+    bot: &Bot,
+    state: &State,
+    message: &str,
+    buttons: Option<InlineKeyboardMarkup>,
+) {
     use teloxide::{ApiError, RequestError};
     let message = super::utils::fit_telegram(message);
     let mut dead = vec![];
     let chat_ids = state.get_relevant_chat_ids();
     for (i, &chat_id) in chat_ids.iter().enumerate() {
-        if let Err(err) = bot
+        let mut request = bot
             .send_message(chat_id, &message)
-            .parse_mode(teloxide::types::ParseMode::MarkdownV2)
-            .await
-        {
+            .parse_mode(teloxide::types::ParseMode::MarkdownV2);
+        if let Some(buttons) = &buttons {
+            request = request.reply_markup(buttons.clone());
+        }
+        if let Err(err) = request.await {
             warn!("Failed to send event to chat {chat_id}: {err}");
             // drop the chat only when Telegram says it is gone, not on a network or format error
             if matches!(

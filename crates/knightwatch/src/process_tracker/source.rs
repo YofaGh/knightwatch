@@ -1,4 +1,4 @@
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System, ThreadKind};
 
 use kw_types::process::ProcessSnapshot;
 
@@ -11,6 +11,8 @@ pub trait ProcessSource: Send {
     /// Refresh one process without usage numbers, keeping the others as they are.
     fn refresh_pid(&mut self, pid: u32);
     fn snapshot(&self, pid: u32) -> Option<ProcessSnapshot>;
+    /// Unix seconds. `None` if the process is missing or has exited.
+    fn start_time(&self, pid: u32) -> Option<u64>;
     /// `(pid, parent)` for every process that has a parent.
     fn parents(&self) -> Vec<(u32, u32)>;
     /// `(pid, cpu, memory, disk)` for every process.
@@ -55,6 +57,14 @@ impl ProcessSource for SysinfoSource {
         self.0.process(Pid::from_u32(pid)).map(Into::into)
     }
 
+    fn start_time(&self, pid: u32) -> Option<u64> {
+        self.0
+            .process(Pid::from_u32(pid))
+            // `refresh_pid` keeps the entry of a process that has exited
+            .filter(|p| p.exists())
+            .map(sysinfo::Process::start_time)
+    }
+
     fn parents(&self) -> Vec<(u32, u32)> {
         self.0
             .processes()
@@ -67,6 +77,8 @@ impl ProcessSource for SysinfoSource {
         self.0
             .processes()
             .values()
+            // Linux lists each thread too, with the memory of its whole process
+            .filter(|p| p.thread_kind() != Some(ThreadKind::Userland))
             .map(|p| {
                 let disk_usage = p.disk_usage();
                 (
@@ -90,6 +102,8 @@ impl ProcessSource for SysinfoSource {
     fn kill_with(&self, pid: u32, signal: Signal) -> Option<bool> {
         self.0
             .process(Pid::from_u32(pid))
+            // `refresh_pid` keeps the entry of a process that has exited
+            .filter(|p| p.exists())
             .map(|p| p.kill_with(signal).unwrap_or(false))
     }
 }

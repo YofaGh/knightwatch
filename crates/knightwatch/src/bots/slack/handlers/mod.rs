@@ -1,3 +1,4 @@
+mod alert;
 mod auth;
 mod docker;
 mod process;
@@ -6,6 +7,8 @@ mod settings;
 mod system_resources;
 mod systemd;
 
+#[cfg(test)]
+pub use alert::handle_alert_action;
 #[cfg(test)]
 pub use auth::auth_reply;
 
@@ -138,6 +141,7 @@ pub async fn handle_action(ctx: &Ctx, action: SlackAction) -> SlackMessageConten
         }
         SlackAction::Systemd(a) => systemd::handle_systemd_action(&ctx.user_id, a).await,
         SlackAction::Docker(a) => docker::handle_docker_action(&ctx.user_id, a).await,
+        SlackAction::Alert(a) => alert::handle_alert_action(&ctx.user_id, a).await,
     }
 }
 

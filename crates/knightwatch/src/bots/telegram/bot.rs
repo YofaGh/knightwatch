@@ -3,17 +3,18 @@ use teloxide::{prelude::*, types::ParseMode};
 use super::{
     broadcast::event_notifier,
     handlers::{
-        handle_auth_prompt, handle_docker_callback, handle_help, handle_plain_message,
-        handle_process, handle_process_callback, handle_screenshot, handle_start, handle_stop,
-        handle_system_resources, handle_system_resources_alarms, handle_system_resources_callback,
-        handle_systemd_callback, handle_top_processes_menu, send_auth_first_message,
+        handle_alert_callback, handle_auth_prompt, handle_docker_callback, handle_help,
+        handle_plain_message, handle_process, handle_process_callback, handle_screenshot,
+        handle_start, handle_stop, handle_system_resources, handle_system_resources_alarms,
+        handle_system_resources_callback, handle_systemd_callback, handle_top_processes_menu,
+        send_auth_first_message,
     },
     models::{
         Command, DockerCallbackAction, ProcessCallbackAction, State, SystemResourcesCallbackAction,
         SystemdCallbackAction, TelegramBot,
     },
 };
-use crate::prelude::*;
+use crate::{bots::actions::AlertCallbackAction, prelude::*};
 
 pub fn init_bot(cancel_token: tokio_util::sync::CancellationToken) -> Option<TelegramBot> {
     if !get_settings().bots.telegram {
@@ -140,6 +141,9 @@ async fn handle_callback_query(bot: Bot, q: CallbackQuery, state: State) -> Resu
     }
     if let Some(action) = DockerCallbackAction::decode(data) {
         return handle_docker_callback(bot, chat_id, action, user).await;
+    }
+    if let Some(action) = AlertCallbackAction::decode(data) {
+        return handle_alert_callback(bot, q, chat_id, action, user).await;
     }
     bot.send_message(chat_id, "❓ Unknown action.").await?;
     Ok(())

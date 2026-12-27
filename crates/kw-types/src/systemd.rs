@@ -207,10 +207,10 @@ impl ServiceAction {
     }
 }
 
-impl TryFrom<&str> for ServiceAction {
-    type Error = String;
+impl std::str::FromStr for ServiceAction {
+    type Err = String;
 
-    fn try_from(action: &str) -> Result<Self, String> {
+    fn from_str(action: &str) -> Result<Self, String> {
         match action {
             "start" => Ok(Self::Start),
             "stop" => Ok(Self::Stop),

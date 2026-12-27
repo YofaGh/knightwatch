@@ -17,14 +17,15 @@ use kw_types::{
 use super::{
     display::SlackDisplay,
     utils::{
-        format_docker_tracker_event, format_process_tracker_event, format_screen_capture_event,
-        format_system_resources_event, format_systemd_event,
+        format_docker_tracker_event, format_mute_note, format_process_tracker_event,
+        format_screen_capture_event, format_system_resources_event, format_systemd_event,
     },
 };
 use crate::{
+    bots::mutes::{MuteNote, MuteTarget},
     docker_tracker::{ContainerHealth, ContainerSnapshot, ContainerStatus, DockerTrackerEvent},
     prelude::DisplayUser,
-    process_tracker::{ProcessSnapshot, ProcessTrackerEvent},
+    process_tracker::{ProcessSnapshot, ProcessTrackerEvent, ProcessUsage},
     screen_capture::ScreenCaptureEvent,
     system_resources::{
         CpuSnapshot, HostInfo, MemorySnapshot, SystemHealth, SystemResourcesEvent, SystemSnapshot,
@@ -784,4 +785,82 @@ fn none_events_match_telegram() {
         snapshot: systemd_snapshot(0, vec![]),
     };
     assert_eq!(format_systemd_event(&systemd), None);
+}
+
+fn top_processes(name: &str) -> Vec<ProcessUsage> {
+    vec![
+        ProcessUsage {
+            pid: 4121,
+            name: name.to_string(),
+            cpu_usage: 740.21,
+            memory_bytes: 3 * 1024 * 1024 * 1024,
+            start_time: 1,
+        },
+        ProcessUsage {
+            pid: 977,
+            name: "postgres".to_string(),
+            cpu_usage: 31.0,
+            memory_bytes: 1024 * 1024,
+            start_time: 2,
+        },
+    ]
+}
+
+fn cpu_alert(name: &str) -> String {
+    format_system_resources_event(&SystemResourcesEvent::CpuThresholdExceeded {
+        usage_percent: 93.0,
+        threshold: 90.0,
+        top_processes: top_processes(name),
+    })
+    .unwrap()
+}
+
+#[test]
+fn cpu_alert_lists_top_processes() {
+    let msg = cpu_alert("ffmpeg");
+    assert_eq!(
+        msg,
+        "⚠️ *CPU Threshold Exceeded*\n├ Usage: `93.0%`\n└ Threshold: `90.0%`\n\n*Top processes* (100% = one core)\n1. `ffmpeg` (4121)  `740.2%`\n2. `postgres` (977)  `31.0%`"
+    );
+    assert_valid_mrkdwn(&msg);
+}
+
+#[test]
+fn memory_alert_lists_top_processes() {
+    let msg = format_system_resources_event(&SystemResourcesEvent::MemoryThresholdExceeded {
+        used_percent: 93.0,
+        threshold: 90.0,
+        top_processes: top_processes("ffmpeg"),
+    })
+    .unwrap();
+    assert_eq!(
+        msg,
+        "⚠️ *Memory Threshold Exceeded*\n├ Usage: `93.0%`\n└ Threshold: `90.0%`\n\n*Top processes*\n1. `ffmpeg` (4121)  `3.0 GB`\n2. `postgres` (977)  `1.0 MB`"
+    );
+    assert_valid_mrkdwn(&msg);
+}
+
+#[test]
+fn top_process_names_are_escaped_and_cut() {
+    assert_valid_mrkdwn(&cpu_alert("a_b*`<x>"));
+    let msg = cpu_alert(&"é".repeat(200));
+    assert!(msg.contains(&format!("`{}…`", "é".repeat(39))), "{msg}");
+}
+
+#[test]
+fn mute_note_text() {
+    let mut note = MuteNote {
+        user: "yousef".into(),
+        target: MuteTarget::Memory,
+        muted: true,
+    };
+    assert_eq!(
+        format_mute_note(&note),
+        "🔕 yousef muted memory alerts for 1h"
+    );
+    note.muted = false;
+    assert_eq!(format_mute_note(&note), "🔔 yousef unmuted memory alerts");
+
+    note.target = MuteTarget::Disk("/<a>&b".into());
+    assert_valid_mrkdwn(&format_mute_note(&note));
 }

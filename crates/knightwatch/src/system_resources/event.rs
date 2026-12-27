@@ -2,6 +2,8 @@ use serde_json::json;
 
 use kw_types::{event, resources::SystemSnapshot};
 
+use crate::process_tracker::ProcessUsage;
+
 #[derive(Debug, Clone, serde::Serialize)]
 pub enum SystemResourcesEvent {
     /// Emitted on the very first tick; establishes a baseline for all metrics.
@@ -11,10 +13,20 @@ pub enum SystemResourcesEvent {
     Tick { snapshot: SystemSnapshot },
 
     /// CPU usage crossed a threshold (aggregate across all cores).
-    CpuThresholdExceeded { usage_percent: f32, threshold: f32 },
+    CpuThresholdExceeded {
+        usage_percent: f32,
+        threshold: f32,
+        /// By CPU. Empty when the process tracker had no fresh list.
+        top_processes: Vec<ProcessUsage>,
+    },
 
     /// Memory usage crossed a threshold.
-    MemoryThresholdExceeded { used_percent: f32, threshold: f32 },
+    MemoryThresholdExceeded {
+        used_percent: f32,
+        threshold: f32,
+        /// By memory. Empty when the process tracker had no fresh list.
+        top_processes: Vec<ProcessUsage>,
+    },
 
     /// A disk's used percentage crossed a threshold.
     DiskThresholdExceeded {
@@ -40,6 +52,21 @@ pub enum SystemResourcesEvent {
     },
 }
 
+/// Leaves `top_processes` out when there is no list.
+fn usage_alert_data(
+    usage_percent: f32,
+    threshold: f32,
+    top_processes: &[ProcessUsage],
+) -> serde_json::Value {
+    let mut data = json!({ "usage_percent": usage_percent, "threshold": threshold });
+    if !top_processes.is_empty()
+        && let Some(data) = data.as_object_mut()
+    {
+        data.insert("top_processes".to_string(), json!(top_processes));
+    }
+    data
+}
+
 impl From<&SystemResourcesEvent> for event::EventPayload {
     fn from(event: &SystemResourcesEvent) -> Self {
         let (event_name, data) = match event {
@@ -53,16 +80,18 @@ impl From<&SystemResourcesEvent> for event::EventPayload {
             SystemResourcesEvent::CpuThresholdExceeded {
                 usage_percent,
                 threshold,
+                top_processes,
             } => (
                 "resources.cpu_threshold_exceeded",
-                json!({ "usage_percent": usage_percent, "threshold": threshold }),
+                usage_alert_data(*usage_percent, *threshold, top_processes),
             ),
             SystemResourcesEvent::MemoryThresholdExceeded {
                 used_percent,
                 threshold,
+                top_processes,
             } => (
                 "resources.memory_threshold_exceeded",
-                json!({ "usage_percent": used_percent, "threshold": threshold }),
+                usage_alert_data(*used_percent, *threshold, top_processes),
             ),
             SystemResourcesEvent::DiskThresholdExceeded {
                 mount_point,

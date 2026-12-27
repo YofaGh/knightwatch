@@ -14,10 +14,11 @@ use teloxide::types::{
 
 use super::{
     keyboards::{
-        cancel_keyboard, docker_container_keyboard, docker_keyboard, main_keyboard,
-        polling_subsystem_keyboard, settings_keyboard, subsystem_polling_keyboard,
-        system_resources_keyboard, systemd_keyboard, top_process_keyboard, top_processes_keyboard,
-        tracked_process_keyboard, unit_control_keyboard,
+        alert_keyboard, cancel_keyboard, docker_container_keyboard, docker_keyboard,
+        kill_confirm_keyboard, main_keyboard, polling_subsystem_keyboard, settings_keyboard,
+        subsystem_polling_keyboard, system_resources_keyboard, systemd_keyboard,
+        top_process_keyboard, top_processes_keyboard, tracked_process_keyboard,
+        unit_control_keyboard, unmute_keyboard,
     },
     models::{
         DockerCallbackAction, ProcessCallbackAction, Subsystem, SystemResourcesCallbackAction,
@@ -26,6 +27,7 @@ use super::{
 };
 
 use crate::{
+    bots::{actions::AlertCallbackAction, alerts::AlertButton, mutes::MuteTarget},
     process_tracker::ProcessSignal,
     system_resources::{RefreshMask, Thresholds},
     systemd::ServiceAction,
@@ -592,4 +594,113 @@ fn docker_container_keyboard_does_not_fit_a_full_64_character_id() {
         .max()
         .unwrap();
     assert_eq!(max, 75);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Inline keyboards: alerts
+// ─────────────────────────────────────────────────────────────────────────────
+
+fn kill_button(pid: u32, name: &str) -> AlertButton {
+    AlertButton::Kill {
+        pid,
+        start_time: 100,
+        name: name.to_string(),
+    }
+}
+
+#[test]
+fn alert_keyboard_layout() {
+    let keyboard = alert_keyboard(&[
+        kill_button(1, "ffmpeg"),
+        kill_button(2, "node"),
+        AlertButton::Mute(MuteTarget::Cpu),
+    ])
+    .unwrap();
+    assert_eq!(
+        inline_rows(&keyboard),
+        [
+            vec![("Kill ffmpeg (1)".into(), "al_kill:1:100:ffmpeg".into())],
+            vec![("Kill node (2)".into(), "al_kill:2:100:node".into())],
+            vec![("🔕 Mute 1h".into(), "al_mute:cpu".into())],
+        ]
+    );
+
+    let keyboard = alert_keyboard(&[
+        AlertButton::RestartUnit("nginx.service".into()),
+        AlertButton::Mute(MuteTarget::Unit("nginx.service".into())),
+    ])
+    .unwrap();
+    assert_eq!(
+        inline_rows(&keyboard),
+        [vec![
+            (
+                "🔄 Restart".into(),
+                "sd_control:nginx.service:restart".into()
+            ),
+            ("🔕 Mute 1h".into(), "al_mute:unit:nginx.service".into()),
+        ]]
+    );
+
+    let keyboard = alert_keyboard(&[AlertButton::RestartContainer("abc123def456".into())]).unwrap();
+    assert_eq!(inline_data(&keyboard), ["dc_restart:abc123def456"]);
+
+    assert!(alert_keyboard(&[]).is_none());
+}
+
+#[test]
+fn alert_buttons_fit_telegram_with_long_names() {
+    let long = "é".repeat(200);
+    let keyboard = alert_keyboard(&[
+        AlertButton::Kill {
+            pid: u32::MAX,
+            start_time: u64::MAX,
+            name: long.clone(),
+        },
+        AlertButton::RestartUnit(long.clone()),
+        AlertButton::RestartContainer("abc123def456".into()),
+        AlertButton::Mute(MuteTarget::Disk(long.clone())),
+        AlertButton::Mute(MuteTarget::Unit(long.clone())),
+        AlertButton::Mute(MuteTarget::Container(long.clone())),
+    ])
+    .unwrap();
+    assert_inline_limits(&keyboard);
+    assert_inline_limits(&unmute_keyboard(&MuteTarget::Container(long)));
+    assert_inline_limits(&kill_confirm_keyboard(u32::MAX, u64::MAX));
+}
+
+#[test]
+fn kill_labels_carry_the_pid() {
+    let long = "x".repeat(200);
+    let keyboard = alert_keyboard(&[
+        kill_button(2210, "node"),
+        kill_button(2211, "node"),
+        kill_button(3, &long),
+    ])
+    .unwrap();
+    let labels: Vec<_> = inline_rows(&keyboard)
+        .into_iter()
+        .flatten()
+        .map(|(text, _)| text)
+        .collect();
+    let cut = format!("Kill {}… (3)", "x".repeat(24));
+    assert_eq!(labels, ["Kill node (2210)", "Kill node (2211)", &cut]);
+}
+
+#[test]
+fn kill_confirm_and_unmute_keyboards() {
+    assert_eq!(
+        inline_rows(&kill_confirm_keyboard(4121, 100)),
+        [vec![
+            ("Yes, kill it".into(), "al_killok:4121:100".into()),
+            ("Cancel".into(), "al_cancel".into()),
+        ]]
+    );
+    let target = MuteTarget::Disk("/data".into());
+    assert_eq!(
+        inline_rows(&unmute_keyboard(&target)),
+        [vec![(
+            "🔔 Unmute".to_string(),
+            AlertCallbackAction::Unmute(target).encode()
+        )]]
+    );
 }

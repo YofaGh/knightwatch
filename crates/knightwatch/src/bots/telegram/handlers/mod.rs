@@ -1,3 +1,4 @@
+mod alert;
 mod auth;
 mod docker;
 mod process;
@@ -6,6 +7,7 @@ mod settings;
 mod system_resources;
 mod systemd;
 
+pub use alert::*;
 pub use auth::*;
 pub use docker::*;
 pub use process::*;

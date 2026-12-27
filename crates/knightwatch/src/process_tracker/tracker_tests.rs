@@ -18,7 +18,10 @@ use kw_types::{
     process::{ProcessSignal, ProcessStatus, ProcessTree},
 };
 
-use super::{super::commands::ProcessCommandAction, *};
+use super::{
+    super::{commands::ProcessCommandAction, process::ProcessUsage},
+    *,
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // helpers
@@ -30,6 +33,7 @@ struct FakeProc {
     cpu: f32,
     memory: u64,
     disk: u64,
+    start_time: u64,
 }
 
 /// `live` is the machine; `seen` is what the last refresh saw. Reads use `seen`,
@@ -83,6 +87,10 @@ impl ProcessSource for Fake {
             open_files: Vec::new(),
             io_stats: None,
         })
+    }
+
+    fn start_time(&self, pid: u32) -> Option<u64> {
+        Some(self.seen.get(&pid)?.start_time)
     }
 
     fn parents(&self) -> Vec<(u32, u32)> {
@@ -555,6 +563,7 @@ fn top_tracker(limit_processes: usize) -> ProcessTracker<Fake> {
                 cpu,
                 memory,
                 disk,
+                start_time: u64::from(pid) * 100,
             },
         );
     }
@@ -611,14 +620,79 @@ fn top_processes_are_empty_when_not_enabled() {
     assert!(top(&t, ProcessesSortKey::Cpu, 0).is_empty());
 }
 
+fn top_usage(t: &ProcessTracker<Fake>, by: ProcessesSortKey, limit: usize) -> Vec<ProcessUsage> {
+    t.ask(|response| ProcessTrackerQuery::GetTopUsage {
+        by,
+        limit,
+        response,
+    })
+}
+
+#[tokio::test]
+async fn top_usage_is_sorted_and_capped() {
+    let mut t = top_tracker(10);
+    t.poll.resume();
+    t.handle_tick();
+
+    let by_cpu = top_usage(&t, ProcessesSortKey::Cpu, 2);
+    assert_eq!(
+        by_cpu,
+        [
+            ProcessUsage {
+                pid: 1,
+                name: "proc1".into(),
+                cpu_usage: 90.0,
+                memory_bytes: 20,
+                start_time: 100,
+            },
+            ProcessUsage {
+                pid: 2,
+                name: "proc2".into(),
+                cpu_usage: 50.0,
+                memory_bytes: 30,
+                start_time: 200,
+            },
+        ]
+    );
+    let by_memory: Vec<u32> = top_usage(&t, ProcessesSortKey::Memory, 3)
+        .iter()
+        .map(|p| p.pid)
+        .collect();
+    assert_eq!(by_memory, [2, 1, 3]);
+}
+
+#[tokio::test]
+async fn top_usage_by_cpu_leaves_out_idle_processes() {
+    // Until the second refresh every process reads 0%, so the order means nothing.
+    let mut t = top_tracker(10);
+    t.source.live.get_mut(&2).unwrap().cpu = 0.0;
+    t.source.live.get_mut(&3).unwrap().cpu = 0.0;
+    t.poll.resume();
+    t.handle_tick();
+
+    assert_eq!(top_usage(&t, ProcessesSortKey::Cpu, 3).len(), 1);
+    assert_eq!(top_usage(&t, ProcessesSortKey::Memory, 3).len(), 3);
+}
+
+#[tokio::test]
+async fn top_usage_is_empty_while_paused() {
+    let mut t = top_tracker(10);
+    t.poll.resume();
+    t.handle_tick();
+    t.poll.pause();
+
+    assert!(top_usage(&t, ProcessesSortKey::Cpu, 3).is_empty());
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // kill commands
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn kill(t: &mut ProcessTracker<Fake>, pid: u32) -> Result<bool> {
+fn kill(t: &mut ProcessTracker<Fake>, pid: u32) -> Result<Option<bool>> {
     t.run(|response| ProcessTrackerCommand::KillProcess {
         user: user(),
         pid,
+        start_time: None,
         signal: ProcessSignal::Kill,
         response,
     })
@@ -639,7 +713,33 @@ fn killing_a_process_reports_it() {
     let mut rx = t.channels.event_tx.subscribe();
     t.spawn(5, None); // Not ticked yet: the command must refresh it itself.
 
-    assert!(kill(&mut t, 5).unwrap());
+    assert_eq!(kill(&mut t, 5).unwrap(), Some(true));
+
+    assert_eq!(*t.source.kills.borrow(), [5]);
+    assert_eq!(
+        drain(&mut rx),
+        ["killed 5 true", "command kill_process true false"]
+    );
+}
+
+fn kill_same(t: &mut ProcessTracker<Fake>, pid: u32, start_time: u64) -> Result<Option<bool>> {
+    t.run(|response| ProcessTrackerCommand::KillProcess {
+        user: user(),
+        pid,
+        start_time: Some(start_time),
+        signal: ProcessSignal::Kill,
+        response,
+    })
+}
+
+#[test]
+fn killing_the_same_process_signals_it() {
+    let mut t = tracker(&[]);
+    let mut rx = t.channels.event_tx.subscribe();
+    t.spawn(5, None);
+    t.source.live.get_mut(&5).unwrap().start_time = 100;
+
+    assert_eq!(kill_same(&mut t, 5, 100).unwrap(), Some(true));
 
     assert_eq!(*t.source.kills.borrow(), [5]);
     assert_eq!(
@@ -649,22 +749,38 @@ fn killing_a_process_reports_it() {
 }
 
 #[test]
-fn killing_a_missing_process_is_an_error() {
+fn killing_a_reused_pid_signals_nothing() {
+    let mut t = tracker(&[]);
+    let mut rx = t.channels.event_tx.subscribe();
+    t.spawn(5, None);
+    t.source.live.get_mut(&5).unwrap().start_time = 100;
+    t.source.refresh_all(); // Seen as the old process, then replaced by a new one.
+    t.source.live.get_mut(&5).unwrap().start_time = 200;
+
+    assert_eq!(kill_same(&mut t, 5, 100).unwrap(), None, "reused");
+    t.exit(5);
+    assert_eq!(kill_same(&mut t, 5, 200).unwrap(), None, "exited");
+
+    assert!(t.source.kills.borrow().is_empty());
+    assert_eq!(drain(&mut rx), ["command kill_process false true"; 2]);
+}
+
+#[test]
+fn killing_a_missing_process_finds_nothing() {
     let mut t = tracker(&[]);
     let mut rx = t.channels.event_tx.subscribe();
 
-    let err = kill(&mut t, 5).unwrap_err();
+    assert_eq!(kill(&mut t, 5).unwrap(), None);
 
-    assert!(err.to_string().contains("Process 5 not found"), "{err}");
     assert_eq!(drain(&mut rx), ["command kill_process false true"]);
 }
 
 #[test]
-fn killing_a_process_that_exited_since_the_last_tick_is_an_error() {
+fn killing_a_process_that_exited_since_the_last_tick_finds_nothing() {
     let (mut t, _rx) = running_root();
     t.exit(1);
 
-    assert!(kill(&mut t, 1).is_err());
+    assert_eq!(kill(&mut t, 1).unwrap(), None);
 }
 
 #[test]
@@ -675,7 +791,7 @@ fn a_refused_kill_is_ok_false_but_the_command_event_says_success() {
     t.spawn(5, None);
     t.source.refuse_kill.insert(5);
 
-    assert!(!kill(&mut t, 5).unwrap());
+    assert_eq!(kill(&mut t, 5).unwrap(), Some(false));
 
     assert_eq!(
         drain(&mut rx),
@@ -693,6 +809,7 @@ fn an_unsupported_signal_is_an_error_and_kills_nothing() {
     let result = t.run(|response| ProcessTrackerCommand::KillProcess {
         user: user(),
         pid: 5,
+        start_time: None,
         signal: ProcessSignal::Term,
         response,
     });
@@ -1078,9 +1195,50 @@ fn sysinfo_source_sees_and_kills_a_real_child() {
     assert_eq!(source.snapshot(pid).unwrap().pid, pid);
     assert!(source.parents().contains(&(pid, me)));
     assert!(source.usage().iter().any(|entry| entry.0 == pid));
+    let started = source.start_time(pid).unwrap();
+    assert!(started > 0);
+    source.refresh_pid(pid);
+    assert_eq!(
+        source.start_time(pid),
+        Some(started),
+        "stable when refreshed"
+    );
 
     assert!(source.kill(pid));
     assert!(!child.wait().unwrap().success());
+    drop(child);
+    source.refresh_pid(pid);
+    assert_eq!(source.start_time(pid), None, "gone once it exited");
+    assert_eq!(
+        source.kill_with(pid, Signal::Kill),
+        None,
+        "nothing to signal"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sysinfo_source_lists_a_process_once_however_many_threads_it_has() {
+    let (stop, wait) = std::sync::mpsc::channel::<()>();
+    let thread = std::thread::spawn(move || wait.recv());
+    let mut source = SysinfoSource(System::new());
+
+    source.refresh_usage();
+
+    let threads: Vec<u32> = std::fs::read_dir("/proc/self/task")
+        .unwrap()
+        .map(|t| t.unwrap().file_name().to_str().unwrap().parse().unwrap())
+        .collect();
+    let listed: Vec<u32> = source
+        .usage()
+        .iter()
+        .map(|entry| entry.0)
+        .filter(|pid| threads.contains(pid))
+        .collect();
+    drop(stop);
+    let _ = thread.join();
+    assert!(threads.len() > 1);
+    assert_eq!(listed, [std::process::id()]);
 }
 
 #[test]

@@ -169,10 +169,10 @@ impl fmt::Display for ProcessSignal {
     }
 }
 
-impl TryFrom<&str> for ProcessSignal {
-    type Error = String;
+impl std::str::FromStr for ProcessSignal {
+    type Err = String;
 
-    fn try_from(signal: &str) -> Result<Self, Self::Error> {
+    fn from_str(signal: &str) -> Result<Self, Self::Err> {
         match signal {
             "kill" => Ok(Self::Kill),
             "int" => Ok(Self::Interrupt),
@@ -329,10 +329,10 @@ impl fmt::Display for ProcessesSortKey {
     }
 }
 
-impl TryFrom<&str> for ProcessesSortKey {
-    type Error = String;
+impl std::str::FromStr for ProcessesSortKey {
+    type Err = String;
 
-    fn try_from(s: &str) -> Result<Self, Self::Error> {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
             "memory" => Ok(Self::Memory),
             "cpu" => Ok(Self::Cpu),

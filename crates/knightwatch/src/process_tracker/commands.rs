@@ -26,6 +26,13 @@ pub enum ProcessTrackerQuery {
         limit: usize,
         response: oneshot::Sender<Vec<ProcessSnapshot>>,
     },
+    /// The same top list, slimmed down for alerts. Empty while polling is paused,
+    /// as the list would be stale.
+    GetTopUsage {
+        by: kw_types::process::ProcessesSortKey,
+        limit: usize,
+        response: oneshot::Sender<Vec<super::process::ProcessUsage>>,
+    },
     GetTrackedPids {
         response: oneshot::Sender<Vec<u32>>,
     },
@@ -47,14 +54,16 @@ pub enum ProcessTrackerQuery {
 
 #[derive(Debug)]
 pub enum ProcessTrackerCommand {
-    /// Send an arbitrary signal to a single process.
-    /// Responds with `Ok(true)` on success, `Ok(false)` if the signal was
-    /// delivered but the OS reported failure, or `Err` if the PID was not found.
+    /// Send an arbitrary signal to a single process, and with a `start_time` only to
+    /// the one that started then, as its PID may belong to another by now.
+    /// Responds with `Ok(Some(true))` on success, `Ok(Some(false))` if the OS
+    /// reported failure, or `Ok(None)` if there is no such process.
     KillProcess {
         user: DisplayUser,
         pid: u32,
+        start_time: Option<u64>,
         signal: ProcessSignal,
-        response: oneshot::Sender<Result<bool>>,
+        response: oneshot::Sender<Result<Option<bool>>>,
     },
     /// Kill a root process and every descendant in its subtree.
     /// Responds with the list of PIDs that were successfully signalled.

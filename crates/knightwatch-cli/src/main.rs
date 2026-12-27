@@ -2,7 +2,7 @@
 
 use clap::Parser;
 use futures::{Stream, StreamExt};
-use std::{error::Error, pin::Pin};
+use std::{error::Error, pin::Pin, str::FromStr};
 
 use kw_clients::ApiClient;
 use kw_types::{
@@ -123,7 +123,7 @@ enum Commands {
     /// Top processes by CPU/memory/disk
     TopProcesses {
         /// Processes Sort key: cpu | memory | disk
-        #[arg(long, default_value = "cpu", value_parser = |s: &str| ProcessesSortKey::try_from(s))]
+        #[arg(long, default_value = "cpu", value_parser = |s: &str| ProcessesSortKey::from_str(s))]
         sort: ProcessesSortKey,
         /// Max results (0 = all)
         #[arg(long)]
@@ -139,7 +139,7 @@ enum Commands {
     /// Send a signal to a process
     KillProcess {
         pid: u32,
-        #[arg(long, default_value = "term", value_parser = |s: &str| ProcessSignal::try_from(s))]
+        #[arg(long, default_value = "term", value_parser = |s: &str| ProcessSignal::from_str(s))]
         signal: ProcessSignal,
     },
     /// Kill an entire process tree
@@ -260,7 +260,7 @@ enum Commands {
     /// control a unit
     ControlUnit {
         unit_name: String,
-        #[arg(long, default_value = "start", value_parser = |s: &str| ServiceAction::try_from(s))]
+        #[arg(long, default_value = "start", value_parser = |s: &str| ServiceAction::from_str(s))]
         action: ServiceAction,
     },
     /// Pause the systemd poll loop
@@ -282,7 +282,7 @@ enum Commands {
     /// Top containers by CPU/memory
     TopContainers {
         /// Sort key: cpu | memory
-        #[arg(long, default_value = "cpu", value_parser = |s: &str| DockerSortKey::try_from(s))]
+        #[arg(long, default_value = "cpu", value_parser = |s: &str| DockerSortKey::from_str(s))]
         sort: DockerSortKey,
         #[arg(long)]
         limit: Option<usize>,

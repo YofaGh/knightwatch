@@ -257,10 +257,10 @@ pub enum DockerSortKey {
     Memory,
 }
 
-impl TryFrom<&str> for DockerSortKey {
-    type Error = String;
+impl std::str::FromStr for DockerSortKey {
+    type Err = String;
 
-    fn try_from(s: &str) -> Result<Self, Self::Error> {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
             "memory" => Ok(Self::Memory),
             "cpu" => Ok(Self::Cpu),
