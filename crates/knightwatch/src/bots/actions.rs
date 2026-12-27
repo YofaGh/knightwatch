@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeMap,
     hash::{DefaultHasher, Hash, Hasher},
+    str::FromStr,
     sync::Mutex,
 };
 
@@ -47,7 +48,7 @@ impl ProcessCallbackAction {
                 pid: pid.parse().ok()?,
             }),
             ["signal", pid, sig] => {
-                let signal = ProcessSignal::try_from(*sig).ok()?;
+                let signal = ProcessSignal::from_str(sig).ok()?;
                 Some(Self::Signal {
                     pid: pid.parse().ok()?,
                     signal,
@@ -153,7 +154,7 @@ impl SystemdCallbackAction {
     pub fn decode(s: &str) -> Option<Self> {
         // the action is last and has no ':', so the unit name keeps any ':' it has
         let (unit_name, action) = s.strip_prefix("sd_control:")?.rsplit_once(':')?;
-        let action = ServiceAction::try_from(action).ok()?;
+        let action = ServiceAction::from_str(action).ok()?;
         let unit_name = match unit_name.strip_prefix('#') {
             Some(n) => long_name(n)?,
             None => unit_name.to_string(),

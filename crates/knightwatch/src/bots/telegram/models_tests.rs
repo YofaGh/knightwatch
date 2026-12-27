@@ -10,6 +10,7 @@
 
 use std::{
     collections::HashMap,
+    str::FromStr,
     sync::{Arc, Mutex},
 };
 use teloxide::{types::ChatId, utils::command::BotCommands};
@@ -45,7 +46,7 @@ fn sorted(ids: Vec<ChatId>) -> Vec<i64> {
 }
 
 fn sig(name: &str) -> ProcessSignal {
-    ProcessSignal::try_from(name).expect("known process signal")
+    ProcessSignal::from_str(name).expect("known process signal")
 }
 
 fn service_actions() -> [ServiceAction; 4] {

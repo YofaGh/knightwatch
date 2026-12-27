@@ -1,6 +1,7 @@
 use slack_morphism::prelude::{SlackChannelId, SlackTeamId, SlackUserId};
 use std::{
     collections::{HashMap, HashSet},
+    str::FromStr,
     sync::{Arc, Mutex, OnceLock},
 };
 
@@ -99,7 +100,7 @@ impl KwCommand {
             "process" => Self::Process,
             "top-processes" => match arg {
                 None => Self::TopProcesses,
-                Some(k) => Self::TopProcessesBy(ProcessesSortKey::try_from(k).map_err(|_| {
+                Some(k) => Self::TopProcessesBy(ProcessesSortKey::from_str(k).map_err(|_| {
                     ParseError::Usage("Usage: `/kw top-processes [cpu|memory|disk]`")
                 })?),
             },
@@ -116,7 +117,7 @@ impl KwCommand {
             "docker" => Self::Docker,
             "docker-list" => Self::DockerList,
             "docker-top" => Self::DockerTop(
-                arg.and_then(|k| DockerSortKey::try_from(k).ok())
+                arg.and_then(|k| DockerSortKey::from_str(k).ok())
                     .ok_or(ParseError::Usage("Usage: `/kw docker-top <cpu|memory>`"))?,
             ),
             "settings" => Self::Settings,

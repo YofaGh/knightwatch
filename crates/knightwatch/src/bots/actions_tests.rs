@@ -8,6 +8,8 @@
     clippy::indexing_slicing
 )]
 
+use std::str::FromStr;
+
 use crate::{
     bots::{
         actions::{
@@ -22,7 +24,7 @@ use crate::{
 };
 
 fn sig(name: &str) -> ProcessSignal {
-    ProcessSignal::try_from(name).expect("known process signal")
+    ProcessSignal::from_str(name).expect("known process signal")
 }
 
 fn service_actions() -> [ServiceAction; 4] {

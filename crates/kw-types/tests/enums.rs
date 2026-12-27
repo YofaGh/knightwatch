@@ -8,6 +8,7 @@
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
+use std::str::FromStr;
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -71,7 +72,7 @@ mod process {
     #[test]
     fn signal_try_from_roundtrips_display() {
         for s in ALL_SIGNALS {
-            assert_eq!(ProcessSignal::try_from(s.to_string().as_str()), Ok(s));
+            assert_eq!(ProcessSignal::from_str(s.to_string().as_str()), Ok(s));
         }
     }
 
@@ -96,14 +97,14 @@ mod process {
             " kill",
             "sigkill",
         ] {
-            assert!(ProcessSignal::try_from(bad).is_err(), "'{bad}' should fail");
+            assert!(ProcessSignal::from_str(bad).is_err(), "'{bad}' should fail");
         }
     }
 
     #[test]
     fn signal_try_from_error_message() {
         assert_eq!(
-            ProcessSignal::try_from("nope"),
+            ProcessSignal::from_str("nope"),
             Err("Invalid signal: 'nope'.".to_string())
         );
     }
@@ -186,16 +187,16 @@ mod process {
     #[test]
     fn sort_key_try_from_is_case_insensitive() {
         assert_eq!(
-            ProcessesSortKey::try_from("memory"),
+            ProcessesSortKey::from_str("memory"),
             Ok(ProcessesSortKey::Memory)
         );
         assert_eq!(
-            ProcessesSortKey::try_from("MEMORY"),
+            ProcessesSortKey::from_str("MEMORY"),
             Ok(ProcessesSortKey::Memory)
         );
-        assert_eq!(ProcessesSortKey::try_from("Cpu"), Ok(ProcessesSortKey::Cpu));
+        assert_eq!(ProcessesSortKey::from_str("Cpu"), Ok(ProcessesSortKey::Cpu));
         assert_eq!(
-            ProcessesSortKey::try_from("dIsK"),
+            ProcessesSortKey::from_str("dIsK"),
             Ok(ProcessesSortKey::Disk)
         );
     }
@@ -207,7 +208,7 @@ mod process {
             ProcessesSortKey::Cpu,
             ProcessesSortKey::Disk,
         ] {
-            assert_eq!(ProcessesSortKey::try_from(k.to_string().as_str()), Ok(k));
+            assert_eq!(ProcessesSortKey::from_str(k.to_string().as_str()), Ok(k));
         }
     }
 
@@ -243,10 +244,10 @@ mod process {
     #[test]
     fn sort_key_error_message_lowercases_input() {
         assert_eq!(
-            ProcessesSortKey::try_from("GPU"),
+            ProcessesSortKey::from_str("GPU"),
             Err("invalid sort key 'gpu', expected: cpu, memory, disk".to_string())
         );
-        assert!(ProcessesSortKey::try_from("").is_err());
+        assert!(ProcessesSortKey::from_str("").is_err());
     }
 
     // ---- ProcessSnapshot ---------------------------------------------------
@@ -586,7 +587,7 @@ mod systemd {
         for (a, s) in actions() {
             assert_eq!(a.as_str(), s);
             assert_eq!(serde_str(&a), s);
-            assert_eq!(ServiceAction::try_from(s), Ok(a));
+            assert_eq!(ServiceAction::from_str(s), Ok(a));
             let back: ServiceAction =
                 serde_json::from_value(serde_json::to_value(a).unwrap()).unwrap();
             assert_eq!(back, a);
@@ -596,11 +597,11 @@ mod systemd {
     #[test]
     fn service_action_try_from_rejects_unknown_and_wrong_case() {
         assert_eq!(
-            ServiceAction::try_from("bogus"),
+            ServiceAction::from_str("bogus"),
             Err("Invalid action: 'bogus'.".to_string())
         );
         for bad in ["Start", "STOP", "", " restart", "enable", "kill"] {
-            assert!(ServiceAction::try_from(bad).is_err(), "'{bad}' should fail");
+            assert!(ServiceAction::from_str(bad).is_err(), "'{bad}' should fail");
         }
     }
 
@@ -823,26 +824,26 @@ mod docker {
 
     #[test]
     fn sort_key_try_from_is_case_insensitive() {
-        assert_eq!(DockerSortKey::try_from("cpu"), Ok(DockerSortKey::Cpu));
-        assert_eq!(DockerSortKey::try_from("CPU"), Ok(DockerSortKey::Cpu));
-        assert_eq!(DockerSortKey::try_from("Memory"), Ok(DockerSortKey::Memory));
+        assert_eq!(DockerSortKey::from_str("cpu"), Ok(DockerSortKey::Cpu));
+        assert_eq!(DockerSortKey::from_str("CPU"), Ok(DockerSortKey::Cpu));
+        assert_eq!(DockerSortKey::from_str("Memory"), Ok(DockerSortKey::Memory));
     }
 
     #[test]
     fn sort_key_error_message() {
         assert_eq!(
-            DockerSortKey::try_from("FOO"),
+            DockerSortKey::from_str("FOO"),
             Err("invalid sort key 'foo', expected: cpu, memory".to_string())
         );
         // "disk" is valid for processes but not for containers
-        assert!(DockerSortKey::try_from("disk").is_err());
+        assert!(DockerSortKey::from_str("disk").is_err());
     }
 
     #[test]
     fn sort_key_display_matches_serde_and_roundtrips() {
         for k in [DockerSortKey::Cpu, DockerSortKey::Memory] {
             assert_eq!(k.to_string(), serde_str(&k));
-            assert_eq!(DockerSortKey::try_from(k.to_string().as_str()), Ok(k));
+            assert_eq!(DockerSortKey::from_str(k.to_string().as_str()), Ok(k));
             let back: DockerSortKey =
                 serde_json::from_value(serde_json::to_value(k).unwrap()).unwrap();
             assert_eq!(back, k);
