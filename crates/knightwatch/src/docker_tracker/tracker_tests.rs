@@ -20,7 +20,7 @@ use kw_types::{
 };
 
 use super::{
-    super::source::{forward_oom_events, listen_for_oom},
+    super::source::{forward_oom_events, listen_for_oom, read_logs},
     *,
 };
 
@@ -1075,4 +1075,50 @@ async fn bollard_source_turns_a_broken_daemon_into_errors() {
     assert!(source.stats("a").await.is_none());
     assert!(source.kill("a", None).await.is_err());
     server.abort();
+}
+
+#[tokio::test]
+async fn container_logs_are_joined() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    // Docker's framing: stream (1 stdout, 2 stderr), three zeros, big-endian length, text
+    let mut body = b"\x01\0\0\0\0\0\0\x03hal".to_vec();
+    body.extend(b"\x02\0\0\0\0\0\0\x07f\noops\n");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let (mut connection, _) = listener.accept().await.unwrap();
+        let mut request = Vec::new();
+        while !request.ends_with(b"\r\n\r\n") {
+            request.push(connection.read_u8().await.unwrap());
+        }
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        connection.write_all(head.as_bytes()).await.unwrap();
+        connection.write_all(&body).await.unwrap();
+        String::from_utf8(request).unwrap()
+    });
+    let docker = Docker::connect_with_http(&url, 5, bollard::API_DEFAULT_VERSION).unwrap();
+
+    let logs = read_logs(&docker, "web-id", 10, Duration::from_hours(1))
+        .await
+        .unwrap();
+
+    assert_eq!(logs, b"half\noops\n");
+    let request = server.await.unwrap();
+    let target = request.split(' ').nth(1).unwrap();
+    assert!(target.contains("/containers/web-id/logs?"), "{target}");
+    for wanted in ["stdout=true", "stderr=true", "tail=10"] {
+        assert!(target.contains(wanted), "{wanted} not in {target}");
+    }
+    let since: u64 = target
+        .split(['?', '&'])
+        .find_map(|p| p.strip_prefix("since="))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
+    assert!((3_600..3_630).contains(&(now - since)), "{since} {now}");
 }

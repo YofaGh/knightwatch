@@ -585,6 +585,9 @@ pub static DOCKER_TRACKER_EVENT_SENDER: OnceLock<broadcast::Sender<DockerTracker
 pub static DOCKER_TRACKER_COMMAND_SENDER: OnceLock<mpsc::Sender<DockerTrackerCommand>> =
     OnceLock::new();
 
+/// For reading logs without waiting behind the tracker's ticks.
+pub static DOCKER: OnceLock<Docker> = OnceLock::new();
+
 static DOCKER_TRACKER: OnceLock<Mutex<Option<DockerTracker>>> = OnceLock::new();
 
 pub fn init_docker_tracker() {
@@ -602,6 +605,7 @@ pub fn init_docker_tracker() {
             return;
         }
     };
+    let _ = DOCKER.set(docker.clone());
     let tracker = DockerTracker::new(docker);
     let _ = DOCKER_TRACKER_QUERY_SENDER.set(tracker.channels.query_tx.clone());
     let _ = DOCKER_TRACKER_EVENT_SENDER.set(tracker.channels.event_tx.clone());

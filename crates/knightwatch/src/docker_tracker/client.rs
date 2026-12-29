@@ -64,6 +64,15 @@ pub async fn get_top_containers(
     rx.await.unwrap_or_default()
 }
 
+/// The container's last `lines` lines of output that are younger than `since`.
+#[allow(dead_code)]
+pub async fn container_logs(id: &str, lines: usize, since: std::time::Duration) -> Result<Vec<u8>> {
+    let docker = super::tracker::DOCKER
+        .get()
+        .ok_or_else(|| Error::DockerTracker("Docker is not being tracked".into()))?;
+    super::source::read_logs(docker, id, lines, since).await
+}
+
 pub async fn get_poll_status() -> Option<kw_types::polling::PollStatus> {
     let (tx, rx) = oneshot::channel();
     let _ = get_docker_tracker_query_sender()?
