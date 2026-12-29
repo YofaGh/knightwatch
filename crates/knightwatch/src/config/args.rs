@@ -63,6 +63,11 @@ pub struct CliArgs {
     #[arg(long, default_value_t = false)]
     pub slack: bool,
 
+    /// End failed-service and crashed-container alerts with the last log lines,
+    /// for people linked to a user. Logs can hold secrets
+    #[arg(long, default_value_t = false)]
+    pub alert_logs: bool,
+
     /// Webhook URLs to notify on process events (repeatable).
     /// Append `?webhook_events=tick` to a URL to also receive Tick events
     /// (excluded by default). Example: --webhook "<https://sth.com?webhook_events=tick>"

@@ -97,6 +97,7 @@ pub struct WsSocket {
 pub struct Bots {
     pub telegram: bool,
     pub slack: bool,
+    pub alert_logs: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -306,6 +307,7 @@ impl Settings {
 
         on(&mut self.bots.telegram, m, "telegram");
         on(&mut self.bots.slack, m, "slack");
+        on(&mut self.bots.alert_logs, m, "alert_logs");
         on(&mut self.webhooks.enabled, m, "with_webhook");
         // passing a webhook url turns webhooks on, as before
         if given(m, "webhook_urls") {

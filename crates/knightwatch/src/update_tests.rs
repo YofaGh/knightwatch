@@ -64,6 +64,7 @@ fn the_check_stays_off_in_a_container() {
 #[cfg(feature = "container")]
 #[test]
 fn the_toggle_refuses_in_a_container() {
+    init(true);
     let e = set_enabled(true).unwrap_err();
     assert!(e.to_string().contains(IN_CONTAINER), "{e}");
     assert!(!status().check_enabled);
