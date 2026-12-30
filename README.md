@@ -54,7 +54,7 @@ It ships with two terminal clients that talk to any Knightwatch server over its 
 - **Web dashboard** — Overview, Machine, Workloads, Screens, Events and Settings pages
 - **REST API** and **Server-Sent Events**
 - **TCP and WebSocket sockets** — queries, commands and live events over one connection
-- **Telegram bot** and **Slack bot** — menus, commands, and alerts with Kill, Restart and Mute buttons
+- **Telegram bot** and **Slack bot** — menus, commands, and alerts with Kill, Restart and Mute buttons and, if you turn it on, the last log lines of what failed
 - **Webhooks** — POST every event to your own URLs, with retries
 - **Event history** — every event saved to daily logs, kept 30 days, searchable by time range
 
