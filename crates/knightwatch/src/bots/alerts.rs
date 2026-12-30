@@ -185,7 +185,8 @@ fn crashed_container(event: &DockerTrackerEvent) -> Option<&str> {
         DockerTrackerEvent::ContainerStatusChanged { container, .. }
             if matches!(
                 container.status,
-                ContainerStatus::Exited | ContainerStatus::Dead
+                // restarting: it crashed and its restart policy is about to start it again
+                ContainerStatus::Exited | ContainerStatus::Dead | ContainerStatus::Restarting
             ) =>
         {
             Some(&container.id)

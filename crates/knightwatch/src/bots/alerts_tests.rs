@@ -184,6 +184,7 @@ fn a_stopped_unhealthy_or_oom_killed_container_can_be_restarted() {
     for event in [
         status_changed(FULL_ID, ContainerStatus::Exited),
         status_changed(FULL_ID, ContainerStatus::Dead),
+        status_changed(FULL_ID, ContainerStatus::Restarting),
         health_changed(ContainerHealth::Unhealthy),
         DockerTrackerEvent::ContainerOomKilled {
             id: FULL_ID.into(),
@@ -310,6 +311,7 @@ fn log_targets_cover_the_crash_alerts() {
     for event in [
         status_changed(FULL_ID, ContainerStatus::Exited),
         status_changed(FULL_ID, ContainerStatus::Dead),
+        status_changed(FULL_ID, ContainerStatus::Restarting),
         health_changed(ContainerHealth::Unhealthy),
         oom,
     ] {
