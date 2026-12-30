@@ -17,11 +17,13 @@ use kw_types::{
 use super::{
     display::TelegramDisplay,
     utils::{
-        fit_telegram, format_docker_tracker_event, format_process_tracker_event,
+        fit_telegram, format_docker_tracker_event, format_log_lines, format_process_tracker_event,
         format_screen_capture_event, format_system_resources_event, format_systemd_event,
+        with_logs,
     },
 };
 use crate::{
+    bots::logs::LogLines,
     docker_tracker::{ContainerHealth, ContainerSnapshot, ContainerStatus, DockerTrackerEvent},
     prelude::DisplayUser,
     process_tracker::{ProcessSnapshot, ProcessTrackerEvent},
@@ -963,4 +965,53 @@ fn a_few_containers_fit_the_limit() {
         containers: (0..5).map(|i| container(&format!("web_{i}"))).collect(),
     });
     assert!(parsed_len(&msg) <= TELEGRAM_LIMIT, "{}", parsed_len(&msg));
+}
+
+fn hostile_logs() -> LogLines {
+    let line = "```\\ *_<b>&😀".repeat(15);
+    LogLines::Lines(vec![line; 10])
+}
+
+#[test]
+fn missing_logs_say_why() {
+    for (logs, text) in [
+        (LogLines::Empty, "No log lines in the last hour%"),
+        (
+            LogLines::NoPermission,
+            "Can't read the logs: add the server's user to the `systemd-journal` group%",
+        ),
+        (
+            LogLines::NoJournalctl,
+            "Can't read the logs: `journalctl` was not found%",
+        ),
+        (LogLines::Failed, "Can't read the logs%"),
+    ] {
+        let shown = format_log_lines(&logs);
+        assert_eq!(shown, text.replace('%', "\\."));
+        assert_valid_mdv2(&shown);
+    }
+}
+
+#[test]
+fn log_lines_are_shown_in_a_block() {
+    let logs = LogLines::Lines(vec!["a.b".into(), "c`d\\".into()]);
+    assert_eq!(
+        with_logs("*alert*", &logs),
+        "*alert*\n\n*Last log lines*\n```\na.b\nc\\`d\\\\\n```"
+    );
+}
+
+#[test]
+fn hostile_lines_stay_inside_the_block() {
+    let msg = with_logs("*alert*", &hostile_logs());
+    assert_eq!(msg.matches("```").count(), 2, "{msg}");
+    assert!(msg.ends_with("\n```"));
+    assert!(msg.encode_utf16().count() <= TELEGRAM_LIMIT);
+    assert_valid_mdv2(&msg);
+}
+
+#[test]
+fn an_alert_too_long_for_lines_goes_out_without_them() {
+    let alert = "a".repeat(3_900);
+    assert_eq!(with_logs(&alert, &hostile_logs()), alert);
 }

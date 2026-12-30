@@ -433,6 +433,7 @@ fn every_switch_is_applied() {
         "--enable-shutdown",
         "--telegram",
         "--slack",
+        "--alert-logs",
         "--with-webhook",
         "--top-processes",
         "--system-resources",
@@ -445,6 +446,7 @@ fn every_switch_is_applied() {
     ]);
     assert!(s.api.enable_auth && s.api.enable_shutdown);
     assert!(s.bots.telegram && s.bots.slack && s.webhooks.enabled);
+    assert!(s.bots.alert_logs);
     assert!(s.trackers.top_processes && s.trackers.system_resources && s.trackers.docker);
     assert!(s.sockets.tcp.enabled && s.sockets.ws.enabled);
     assert!(s.commands.process && s.commands.system_resources && s.commands.docker);

@@ -195,6 +195,16 @@
 # Flag: --slack. Default: false
 # slack = false
 
+# End failed-service and crashed-container alerts with the last log lines.
+# Only people linked to a knightwatch user see them; in a linked Telegram
+# group, that is every member.
+# WARNING: logs can hold passwords, tokens and customer data. Lines are sent as
+# they are, and stay in the chat.
+# Service logs need the server's user to be root or in the systemd-journal
+# group, and do not work in the Docker image. Container logs need nothing extra.
+# Flag: --alert-logs. Default: false
+# alert_logs = false
+
 
 # ---------------------------------------------------------------------------
 # Webhooks (their URLs live in secrets.json)

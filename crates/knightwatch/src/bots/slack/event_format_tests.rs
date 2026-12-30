@@ -15,14 +15,19 @@ use kw_types::{
 };
 
 use super::{
+    broadcast::alert_content,
     display::SlackDisplay,
     utils::{
-        format_docker_tracker_event, format_mute_note, format_process_tracker_event,
-        format_screen_capture_event, format_system_resources_event, format_systemd_event,
+        format_docker_tracker_event, format_log_lines, format_mute_note,
+        format_process_tracker_event, format_screen_capture_event, format_system_resources_event,
+        format_systemd_event,
     },
 };
 use crate::{
-    bots::mutes::{MuteNote, MuteTarget},
+    bots::{
+        logs::LogLines,
+        mutes::{MuteNote, MuteTarget},
+    },
     docker_tracker::{ContainerHealth, ContainerSnapshot, ContainerStatus, DockerTrackerEvent},
     prelude::DisplayUser,
     process_tracker::{ProcessSnapshot, ProcessTrackerEvent, ProcessUsage},
@@ -863,4 +868,60 @@ fn mute_note_text() {
 
     note.target = MuteTarget::Disk("/<a>&b".into());
     assert_valid_mrkdwn(&format_mute_note(&note));
+}
+
+fn hostile_logs() -> LogLines {
+    let line = "```\\ *_<b>&😀".repeat(15);
+    LogLines::Lines(vec![line; 10])
+}
+
+#[test]
+fn missing_logs_say_why() {
+    for (logs, text) in [
+        (LogLines::Empty, "No log lines in the last hour%"),
+        (
+            LogLines::NoPermission,
+            "Can't read the logs: add the server's user to the `systemd-journal` group%",
+        ),
+        (
+            LogLines::NoJournalctl,
+            "Can't read the logs: `journalctl` was not found%",
+        ),
+        (LogLines::Failed, "Can't read the logs%"),
+    ] {
+        let shown = format_log_lines(&logs);
+        assert_eq!(shown, text.replace('%', "."));
+        assert_valid_mrkdwn(&shown);
+    }
+}
+
+#[test]
+fn log_lines_are_shown_in_a_block() {
+    let logs = LogLines::Lines(vec!["a<b".into(), "c".into()]);
+    assert_eq!(
+        format_log_lines(&logs),
+        "*Last log lines*\n```\na&lt;b\nc\n```"
+    );
+}
+
+#[test]
+fn hostile_lines_stay_inside_the_block() {
+    let msg = format_log_lines(&hostile_logs());
+    assert_eq!(msg.matches("```").count(), 2, "{msg}");
+    assert!(msg.ends_with("\n```"));
+    assert!(msg.chars().count() <= 3_000);
+    assert_valid_mrkdwn(&msg);
+}
+
+#[test]
+fn log_lines_stay_out_of_the_notification_text() {
+    let logs = LogLines::Lines(vec!["secret".into()]);
+    let content = alert_content("alert", Some(&logs), Vec::new());
+    assert_eq!(content.text.as_deref(), Some("alert"));
+    let blocks = serde_json::to_value(content.blocks).unwrap();
+    assert_eq!(blocks[0]["text"]["text"], "alert");
+    assert_eq!(
+        blocks[1]["text"]["text"],
+        "*Last log lines*\n```\nsecret\n```"
+    );
 }

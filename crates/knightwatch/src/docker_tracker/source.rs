@@ -1,6 +1,11 @@
 use bollard::Docker;
 use futures::{Stream, StreamExt, future::BoxFuture};
-use std::{collections::HashMap, future::Future, pin::pin};
+use std::{
+    collections::HashMap,
+    future::Future,
+    pin::pin,
+    time::{Duration, UNIX_EPOCH},
+};
 use tokio::sync::mpsc;
 
 use kw_types::docker::{ContainerSnapshot, ContainerStats};
@@ -132,6 +137,35 @@ impl DockerSource for BollardSource {
     fn oom_listener(&self, oom_tx: mpsc::Sender<(String, String)>) -> BoxFuture<'static, ()> {
         Box::pin(docker_event_listener(self.0.clone(), oom_tx))
     }
+}
+
+/// The container's last `lines` lines of output that are younger than `since`.
+pub async fn read_logs(
+    docker: &Docker,
+    id: &str,
+    lines: usize,
+    since: Duration,
+) -> Result<Vec<u8>> {
+    let from = UNIX_EPOCH
+        .elapsed()
+        .unwrap_or_default()
+        .saturating_sub(since);
+    let options = bollard::query_parameters::LogsOptionsBuilder::default()
+        .stdout(true)
+        .stderr(true)
+        .tail(&lines.to_string())
+        .since(i32::try_from(from.as_secs()).unwrap_or_default())
+        .build();
+    let mut chunks = pin!(docker.logs(id, Some(options)));
+    let mut logs = Vec::new();
+    while let Some(chunk) = chunks.next().await {
+        logs.extend(
+            chunk
+                .map_err(|err| Error::bollard_error(&err))?
+                .into_bytes(),
+        );
+    }
+    Ok(logs)
 }
 
 // ============================================================================
