@@ -2,7 +2,10 @@ use std::fmt::Write;
 
 use super::display::SlackDisplay;
 use crate::{
-    bots::mutes::MuteNote,
+    bots::{
+        logs::{LogLines, fit},
+        mutes::MuteNote,
+    },
     docker_tracker::{ContainerHealth, ContainerStatus, DockerTrackerEvent},
     process_tracker::{ProcessTrackerEvent, ProcessUsage},
     screen_capture::ScreenCaptureEvent,
@@ -441,6 +444,16 @@ pub const fn container_health_emoji(health: &ContainerHealth) -> &'static str {
         ContainerHealth::Starting => "🤍",
         ContainerHealth::None | ContainerHealth::Unknown => "🩶",
     }
+}
+
+/// The log lines of an alert, or why there are none.
+pub fn format_log_lines(logs: &LogLines) -> String {
+    let LogLines::Lines(lines) = logs else {
+        return format!("{}.", logs.missing());
+    };
+    // Slack cannot escape a backtick, so a zero-width space keeps three from closing the block
+    let text = fit(lines, |l| escape_mrkdwn(l).replace("``", "`\u{200b}`"));
+    format!("*Last log lines*\n```\n{text}\n```")
 }
 
 pub fn escape_mrkdwn(s: &str) -> String {

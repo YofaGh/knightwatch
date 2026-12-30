@@ -5,15 +5,17 @@ use tokio_util::sync::CancellationToken;
 use super::{
     blocks::{alert_actions, section, unmute_actions},
     handlers::{dm_channel, reply_blocks},
-    models::SlackState,
+    models::{SlackState, linked_user},
     utils::{
-        format_docker_tracker_event, format_mute_note, format_process_tracker_event,
-        format_screen_capture_event, format_system_resources_event, format_systemd_event,
+        format_docker_tracker_event, format_log_lines, format_mute_note,
+        format_process_tracker_event, format_screen_capture_event, format_system_resources_event,
+        format_systemd_event,
     },
 };
 use crate::{
     bots::{
-        alerts::{Allowed, to_send},
+        alerts::{AlertEvent, Allowed, to_send},
+        logs::{LogLines, LogReader, LogTarget, pick, wanted},
         mutes,
     },
     prelude::*,
@@ -42,7 +44,9 @@ pub async fn event_notifier(
     }
     let mut mute_notes = Some(mutes::subscribe_notes());
     let allowed = Allowed::from_settings();
+    let mut reader = LogReader::new();
     loop {
+        let mut log_target = None;
         let message = tokio::select! {
             () = cancel.cancelled() => {
                 info!("Slack notifier cancelled");
@@ -59,10 +63,12 @@ pub async fn event_notifier(
                     .zip(to_send(&event, allowed).map(|b| alert_actions(&b)))
             }
             event = recv_or_pending(&mut systemd_rx, "slack: systemd") => {
+                log_target = event.log_target();
                 format_systemd_event(&event)
                     .zip(to_send(&event, allowed).map(|b| alert_actions(&b)))
             }
             event = recv_or_pending(&mut docker_tracker_rx, "slack: docker tracker") => {
+                log_target = event.log_target();
                 to_send(&event, allowed)
                     .map(|b| (format_docker_tracker_event(&event), alert_actions(&b)))
             }
@@ -76,7 +82,8 @@ pub async fn event_notifier(
             }
         };
         if let Some((message, buttons)) = message {
-            broadcast(&client, &token, &state, &message, buttons).await;
+            let logs = read_logs(&mut reader, &state, log_target).await;
+            broadcast(&client, &token, &state, &message, logs.as_ref(), buttons).await;
         }
     }
 }
@@ -87,16 +94,43 @@ pub fn is_dead_recipient(err: &SlackClientError) -> bool {
         if matches!(e.code.as_str(), "user_not_found" | "account_inactive" | "channel_not_found"))
 }
 
+fn is_linked(user: &SlackUserId) -> bool {
+    linked_user(user).is_some()
+}
+
+async fn read_logs(
+    reader: &mut LogReader,
+    state: &SlackState,
+    target: Option<LogTarget>,
+) -> Option<LogLines> {
+    let any_linked = state.recipients().iter().any(is_linked);
+    let target = wanted(get_settings().bots.alert_logs, target, any_linked)?;
+    Some(reader.read(&target).await)
+}
+
+/// The log lines get a block of their own, and stay out of the text Slack shows in
+/// notifications.
+pub fn alert_content(
+    message: &str,
+    logs: Option<&LogLines>,
+    buttons: Vec<SlackBlock>,
+) -> SlackMessageContent {
+    let mut blocks = vec![section(message)];
+    blocks.extend(logs.map(|l| section(&format_log_lines(l))));
+    blocks.extend(buttons);
+    reply_blocks(message, blocks)
+}
+
 async fn broadcast(
     client: &SlackHyperClient,
     token: &SlackApiToken,
     state: &SlackState,
     message: &str,
+    logs: Option<&LogLines>,
     buttons: Vec<SlackBlock>,
 ) {
-    let mut blocks = vec![section(message)];
-    blocks.extend(buttons);
-    let content = reply_blocks(message, blocks);
+    let with_logs = logs.map(|l| alert_content(message, Some(l), buttons.clone()));
+    let content = alert_content(message, None, buttons);
     for user in state.recipients() {
         let result = async {
             let channel = dm_channel(client, token, state, &user).await?;
@@ -104,7 +138,7 @@ async fn broadcast(
                 .open_session(token)
                 .chat_post_message(&SlackApiChatPostMessageRequest::new(
                     channel,
-                    content.clone(),
+                    pick(is_linked(&user), &content, with_logs.as_ref()).clone(),
                 ))
                 .await
         }

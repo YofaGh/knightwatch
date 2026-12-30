@@ -184,3 +184,23 @@ async fn a_failed_read_does_not_pause_reading() {
         LogLines::Empty
     );
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// who gets lines
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn lines_are_wanted_only_when_on_and_someone_is_linked() {
+    let target = || Some(LogTarget::Unit("a.service".into()));
+    assert_eq!(wanted(true, target(), true), target());
+    assert_eq!(wanted(false, target(), true), None);
+    assert_eq!(wanted(true, None, true), None);
+    assert_eq!(wanted(true, target(), false), None);
+}
+
+#[test]
+fn only_linked_recipients_get_lines() {
+    assert_eq!(pick(true, "plain", Some("logs")), "logs");
+    assert_eq!(pick(false, "plain", Some("logs")), "plain");
+    assert_eq!(pick(true, "plain", None), "plain");
+}

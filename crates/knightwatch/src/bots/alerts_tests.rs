@@ -1,6 +1,9 @@
 use kw_types::systemd::{SystemdSnapshot, UnitActiveState, UnitLoadState, UnitSnapshot, UnitType};
 
-use super::{super::mutes, *};
+use super::{
+    super::{logs::LogTarget, mutes},
+    *,
+};
 use crate::{
     docker_tracker::{ContainerHealth, ContainerSnapshot, ContainerStatus},
     process_tracker::ProcessUsage,
@@ -295,4 +298,49 @@ fn the_kill_signal_is_supported_here() {
     assert!(ProcessSignal::get_supported_signals().contains(&signal));
     #[cfg(not(windows))]
     assert_eq!(signal, ProcessSignal::Term);
+}
+
+#[test]
+fn log_targets_cover_the_crash_alerts() {
+    let web = Some(LogTarget::Container(FULL_ID.into()));
+    let oom = DockerTrackerEvent::ContainerOomKilled {
+        id: FULL_ID.into(),
+        name: "web".into(),
+    };
+    for event in [
+        status_changed(FULL_ID, ContainerStatus::Exited),
+        status_changed(FULL_ID, ContainerStatus::Dead),
+        health_changed(ContainerHealth::Unhealthy),
+        oom,
+    ] {
+        assert_eq!(event.log_target(), web, "{event:?}");
+    }
+    assert_eq!(
+        unit_failed("nginx.service").log_target(),
+        Some(LogTarget::Unit("nginx.service".into()))
+    );
+
+    for event in [
+        status_changed(FULL_ID, ContainerStatus::Running),
+        health_changed(ContainerHealth::Healthy),
+    ] {
+        assert_eq!(event.log_target(), None, "{event:?}");
+    }
+    let recovered = SystemdEvent::UnitRecovered {
+        unit_name: "nginx.service".into(),
+    };
+    assert_eq!(recovered.log_target(), None);
+    let cpu = SystemResourcesEvent::CpuThresholdExceeded {
+        usage_percent: 95.0,
+        threshold: 90.0,
+        top_processes: vec![],
+    };
+    assert_eq!(cpu.log_target(), None);
+}
+
+#[test]
+fn log_targets_do_not_depend_on_allowed_commands() {
+    let event = status_changed(FULL_ID, ContainerStatus::Exited);
+    assert_eq!(event.commands(NONE), Some(vec![]));
+    assert!(event.log_target().is_some());
 }

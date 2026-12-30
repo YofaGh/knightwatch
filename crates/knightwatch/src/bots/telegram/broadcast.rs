@@ -7,7 +7,8 @@ use super::{
 };
 use crate::{
     bots::{
-        alerts::{Allowed, to_send},
+        alerts::{AlertEvent, Allowed, to_send},
+        logs::{LogLines, LogReader, LogTarget, pick, wanted},
         mutes,
     },
     prelude::*,
@@ -36,6 +37,7 @@ pub async fn event_notifier(
     }
     let mut mute_notes = Some(mutes::subscribe_notes());
     let allowed = Allowed::from_settings();
+    let mut reader = LogReader::new();
     loop {
         tokio::select! {
             () = cancel_token.cancelled() => {
@@ -48,18 +50,18 @@ pub async fn event_notifier(
             }
             event = recv_or_pending(&mut screen_capture_rx, "telegram: screen capture") => {
                 let message = super::utils::format_screen_capture_event(&event);
-                broadcast_message(&bot, &state, &message, None).await;
+                broadcast_message(&bot, &state, &message, None, None).await;
             }
             event = recv_or_pending(&mut process_tracker_rx, "telegram: process tracker") => {
                 let message = super::utils::format_process_tracker_event(&event);
-                broadcast_message(&bot, &state, &message, None).await;
+                broadcast_message(&bot, &state, &message, None, None).await;
             }
             event = recv_or_pending(&mut system_resources_rx, "telegram: system resources") => {
                 let message = super::utils::format_system_resources_event(&event);
                 if let Some(msg) = message
                     && let Some(buttons) = to_send(&event, allowed)
                 {
-                    broadcast_message(&bot, &state, &msg, alert_keyboard(&buttons)).await;
+                    broadcast_message(&bot, &state, &msg, None, alert_keyboard(&buttons)).await;
                 }
             }
             event = recv_or_pending(&mut systemd_rx, "telegram: systemd") => {
@@ -67,37 +69,60 @@ pub async fn event_notifier(
                 if let Some(msg) = message
                     && let Some(buttons) = to_send(&event, allowed)
                 {
-                    broadcast_message(&bot, &state, &msg, alert_keyboard(&buttons)).await;
+                    let logs = read_logs(&mut reader, &state, event.log_target()).await;
+                    let keyboard = alert_keyboard(&buttons);
+                    broadcast_message(&bot, &state, &msg, logs.as_ref(), keyboard).await;
                 }
             }
             event = recv_or_pending(&mut docker_tracker_rx, "telegram: docker tracker") => {
                 if let Some(buttons) = to_send(&event, allowed) {
                     let message = super::utils::format_docker_tracker_event(&event);
-                    broadcast_message(&bot, &state, &message, alert_keyboard(&buttons)).await;
+                    let logs = read_logs(&mut reader, &state, event.log_target()).await;
+                    let keyboard = alert_keyboard(&buttons);
+                    broadcast_message(&bot, &state, &message, logs.as_ref(), keyboard).await;
                 }
             }
             note = recv_or_pending(&mut mute_notes, "telegram: mutes") => {
                 let message = super::utils::format_mute_note(&note);
                 let button = note.muted.then(|| unmute_keyboard(&note.target));
-                broadcast_message(&bot, &state, &message, button).await;
+                broadcast_message(&bot, &state, &message, None, button).await;
             }
         }
     }
+}
+
+fn is_linked(chat_id: ChatId) -> bool {
+    State::get_user(chat_id).is_some()
+}
+
+async fn read_logs(
+    reader: &mut LogReader,
+    state: &State,
+    target: Option<LogTarget>,
+) -> Option<LogLines> {
+    let any_linked = state.get_relevant_chat_ids().into_iter().any(is_linked);
+    let target = wanted(get_settings().bots.alert_logs, target, any_linked)?;
+    Some(reader.read(&target).await)
 }
 
 async fn broadcast_message(
     bot: &Bot,
     state: &State,
     message: &str,
+    logs: Option<&LogLines>,
     buttons: Option<InlineKeyboardMarkup>,
 ) {
     use teloxide::{ApiError, RequestError};
     let message = super::utils::fit_telegram(message);
+    let with_logs = logs.map(|l| super::utils::with_logs(&message, l));
     let mut dead = vec![];
     let chat_ids = state.get_relevant_chat_ids();
     for (i, &chat_id) in chat_ids.iter().enumerate() {
         let mut request = bot
-            .send_message(chat_id, &message)
+            .send_message(
+                chat_id,
+                pick(is_linked(chat_id), &message, with_logs.as_ref()),
+            )
             .parse_mode(teloxide::types::ParseMode::MarkdownV2);
         if let Some(buttons) = &buttons {
             request = request.reply_markup(buttons.clone());

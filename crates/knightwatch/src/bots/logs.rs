@@ -1,6 +1,5 @@
 //! The last log lines of a failed unit or crashed container, for the bots only: they
 //! never go into an event, so webhooks, history and the API cannot pass them on.
-#![allow(dead_code)]
 
 use std::{io, process::Stdio, time::Duration};
 use tokio::{process::Command, time::Instant};
@@ -32,6 +31,30 @@ pub enum LogLines {
     NoPermission,
     NoJournalctl,
     Failed,
+}
+
+impl LogLines {
+    /// What to say instead of lines, with no full stop: `MarkdownV2` has to escape it.
+    pub const fn missing(&self) -> &'static str {
+        match self {
+            Self::Empty => "No log lines in the last hour",
+            Self::NoPermission => {
+                "Can't read the logs: add the server's user to the `systemd-journal` group"
+            }
+            Self::NoJournalctl => "Can't read the logs: `journalctl` was not found",
+            Self::Lines(_) | Self::Failed => "Can't read the logs",
+        }
+    }
+}
+
+/// The target to read, if anyone would see its lines.
+pub fn wanted(enabled: bool, target: Option<LogTarget>, any_linked: bool) -> Option<LogTarget> {
+    target.filter(|_| enabled && any_linked)
+}
+
+/// The version of an alert for one recipient: only linked people may see log lines.
+pub fn pick<'a, T: ?Sized>(linked: bool, plain: &'a T, with_logs: Option<&'a T>) -> &'a T {
+    with_logs.filter(|_| linked).unwrap_or(plain)
 }
 
 pub struct LogReader {

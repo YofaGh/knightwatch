@@ -1,4 +1,7 @@
-use super::mutes::{self, MuteTarget};
+use super::{
+    logs::LogTarget,
+    mutes::{self, MuteTarget},
+};
 use crate::{
     docker_tracker::{ContainerHealth, ContainerStatus, DockerTrackerEvent},
     prelude::*,
@@ -53,6 +56,11 @@ pub trait AlertEvent {
     /// The buttons besides Mute. `None` for an event that needs no action, which gets no
     /// Mute either.
     fn commands(&self, allowed: Allowed) -> Option<Vec<AlertButton>>;
+
+    /// Whose log says why this alert happened. `None` for an event that is not a crash.
+    fn log_target(&self) -> Option<LogTarget> {
+        None
+    }
 
     fn buttons(&self, allowed: Allowed) -> Vec<AlertButton> {
         let Some(mut buttons) = self.commands(allowed) else {
@@ -136,6 +144,13 @@ impl AlertEvent for SystemdEvent {
         let restart = AlertButton::RestartUnit(unit_name.clone());
         Some(allowed.systemd.then_some(restart).into_iter().collect())
     }
+
+    fn log_target(&self) -> Option<LogTarget> {
+        let Self::UnitFailed { unit_name, .. } = self else {
+            return None;
+        };
+        Some(LogTarget::Unit(unit_name.clone()))
+    }
 }
 
 impl AlertEvent for DockerTrackerEvent {
@@ -154,25 +169,34 @@ impl AlertEvent for DockerTrackerEvent {
     }
 
     fn commands(&self, allowed: Allowed) -> Option<Vec<AlertButton>> {
-        let short_id = match self {
-            Self::ContainerStatusChanged { container, .. }
-                if matches!(
-                    container.status,
-                    ContainerStatus::Exited | ContainerStatus::Dead
-                ) =>
-            {
-                container.short_id.clone()
-            }
-            Self::ContainerHealthChanged { container, .. }
-                if container.health == ContainerHealth::Unhealthy =>
-            {
-                container.short_id.clone()
-            }
-            Self::ContainerOomKilled { id, .. } => id.chars().take(12).collect(),
-            _ => return None,
-        };
+        let short_id = crashed_container(self)?.chars().take(12).collect();
         let restart = AlertButton::RestartContainer(short_id);
         Some(allowed.docker.then_some(restart).into_iter().collect())
+    }
+
+    fn log_target(&self) -> Option<LogTarget> {
+        crashed_container(self).map(|id| LogTarget::Container(id.to_string()))
+    }
+}
+
+/// The full ID of the container that stopped, turned unhealthy or ran out of memory.
+fn crashed_container(event: &DockerTrackerEvent) -> Option<&str> {
+    match event {
+        DockerTrackerEvent::ContainerStatusChanged { container, .. }
+            if matches!(
+                container.status,
+                ContainerStatus::Exited | ContainerStatus::Dead
+            ) =>
+        {
+            Some(&container.id)
+        }
+        DockerTrackerEvent::ContainerHealthChanged { container, .. }
+            if container.health == ContainerHealth::Unhealthy =>
+        {
+            Some(&container.id)
+        }
+        DockerTrackerEvent::ContainerOomKilled { id, .. } => Some(id),
+        _ => None,
     }
 }
 

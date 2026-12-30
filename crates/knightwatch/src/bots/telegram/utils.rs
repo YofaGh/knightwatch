@@ -2,7 +2,10 @@ use std::fmt::Write;
 
 use super::display::TelegramDisplay;
 use crate::{
-    bots::mutes::MuteNote,
+    bots::{
+        logs::{LogLines, fit},
+        mutes::MuteNote,
+    },
     docker_tracker::{ContainerHealth, ContainerStatus, DockerTrackerEvent},
     process_tracker::{ProcessTrackerEvent, ProcessUsage},
     screen_capture::ScreenCaptureEvent,
@@ -476,6 +479,26 @@ pub fn fit_telegram(msg: &str) -> String {
         msg.lines().count().saturating_sub(kept.len())
     );
     out
+}
+
+/// The log lines of an alert, or why there are none.
+pub fn format_log_lines(logs: &LogLines) -> String {
+    let LogLines::Lines(lines) = logs else {
+        return format!("{}\\.", logs.missing());
+    };
+    // inside a code block only these two are special
+    let text = fit(lines, |l| l.replace('\\', "\\\\").replace('`', "\\`"));
+    format!("*Last log lines*\n```\n{text}\n```")
+}
+
+/// `message` with the log lines under it, or alone if Telegram would refuse the two
+/// together: `fit_telegram` could cut the code block open.
+pub fn with_logs(message: &str, logs: &LogLines) -> String {
+    let both = format!("{message}\n\n{}", format_log_lines(logs));
+    if both.encode_utf16().count() > TELEGRAM_MAX_LEN {
+        return message.to_string();
+    }
+    both
 }
 
 pub fn escape_mdv2(s: &str) -> String {

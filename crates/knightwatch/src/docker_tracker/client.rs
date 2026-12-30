@@ -65,7 +65,6 @@ pub async fn get_top_containers(
 }
 
 /// The container's last `lines` lines of output that are younger than `since`.
-#[allow(dead_code)]
 pub async fn container_logs(id: &str, lines: usize, since: std::time::Duration) -> Result<Vec<u8>> {
     let docker = super::tracker::DOCKER
         .get()
